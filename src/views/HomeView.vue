@@ -1,4 +1,7 @@
 <script setup lang="ts">
+const accent = 'rgb(var(--v-theme-primary))'
+const subtle = 'rgb(var(--v-theme-on-background) / 0.7)'
+
 interface Tool {
   name: string
   purpose: string
@@ -66,10 +69,10 @@ const preferredLanguage = 'tailwind'
   <section>
     <div class="mb-8 flex items-center justify-between">
       <div>
-        <h1 class="text-3xl font-bold tracking-tight text-blue-600 dark:text-blue-300">
+        <h1 class="text-3xl font-bold tracking-tight" :style="{ color: accent }">
           Vue 3 + TypeScript Starter
         </h1>
-        <p class="mt-2 text-stone-600 dark:text-stone-300">
+        <p class="mt-2" :style="{ color: subtle }">
           脚手架已预置完整工程化工具链，Vuetify 与 Tailwind CSS 已就绪。
         </p>
       </div>

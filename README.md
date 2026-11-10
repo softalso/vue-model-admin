@@ -66,3 +66,10 @@ fix(style): 修正按钮在移动端的对齐
   **不影响渲染与功能**，生产构建不会输出。待 Vue 3.6 发布后可 `npm update vue` 消除。
 - Tailwind 4 由 `@tailwindcss/vite` 插件直接处理（本身基于 Lightning CSS），
   `postcss.config.js`（autoprefixer）只作用于普通 CSS，二者互不干扰。
+- **CSS 级联层顺序（Tailwind + Vuetify 集成的关键）**：两者都使用 CSS
+  `@layer`。**Tailwind 必须最先引入**（`src/main.ts` 顶部
+  `import './style.css'`），让 Vuetify 的层后声明、获得更高优先级——否则
+  Tailwind 的 preflight（`* { border-width: 0 }` 等在 `@layer base`）会压掉
+  Vuetify 组件样式（例如 `variant="outlined"` 卡片边框直接消失）。由于层
+  优先级 > 选择器特异性，Tailwind 的 `utilities` 层优先级低于 Vuetify，因此
+  对 Vuetify 组件内部的样式覆盖请使用组件 prop / scoped CSS，而不是 utility 覆盖。
