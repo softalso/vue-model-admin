@@ -1,0 +1,9 @@
+dist
+dist-ssr
+coverage
+node_modules
+public
+*.log
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
