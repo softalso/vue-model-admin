@@ -1,0 +1,41 @@
+import antd from 'antdv-next/locale/zh_CN'
+
+export const messages = {
+  nav: {
+    home: '首页',
+    about: '关于',
+  },
+  home: {
+    title: 'Vue 3 + TypeScript Starter',
+    subtitle: '脚手架已预置完整工程化工具链，antdv-next 与 Tailwind CSS 已就绪。',
+    start: '开始开发',
+    secondary: '次要按钮',
+  },
+  about: {
+    title: '关于此工程',
+    desc: '配置好的 Vue 3 + TypeScript 起步工程：路由、Lint、格式化、PostCSS、antdv-next、Tailwind、vue-i18n 与 Pinia 一应俱全。',
+    tip: '本页同时使用了 antdv-next（表格 / 提示条）、Tailwind（间距 / 文字工具类）与 vue-i18n（多语言），用于演示模块协同。',
+    commands: '常用命令',
+    colCmd: '命令',
+    colDesc: '说明',
+    commit: '提交规范',
+    commitTip:
+      '采用 Conventional Commits：type(scope): subject。commit-msg 由 commitlint 校验，pre-commit 由 lint-staged 执行 ESLint 与 Prettier。',
+  },
+  common: {
+    langLabel: '语言',
+    themeLabel: '主题',
+    light: '浅色',
+    dark: '深色',
+    auto: '跟随系统',
+  },
+}
+
+export default {
+  // antdv-next 组件语言包：由 locales/index.ts 挂进 i18n，
+  // base.vue 通过 messages[locale].antd 取给 <a-config-provider :locale>
+  antd,
+  ...messages,
+}
+
+export type MessageSchema = typeof messages

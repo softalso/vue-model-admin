@@ -11,18 +11,25 @@ export {}
 /* prettier-ignore */
 declare module 'vue' {
   export interface GlobalComponents {
+    AAlert: typeof import('antdv-next')['Alert']
     AApp: typeof import('antdv-next')['App']
     AButton: typeof import('antdv-next')['Button']
     ACard: typeof import('antdv-next')['Card']
     ACol: typeof import('antdv-next')['Col']
+    AConfigProvider: typeof import('antdv-next')['ConfigProvider']
     ALayout: typeof import('antdv-next')['Layout']
     ALayoutContent: typeof import('antdv-next')['LayoutContent']
     ALayoutHeader: typeof import('antdv-next')['LayoutHeader']
     AMenu: typeof import('antdv-next')['Menu']
     AMenuItem: typeof import('antdv-next')['MenuItem']
     ARow: typeof import('antdv-next')['Row']
+    ASegmented: typeof import('antdv-next')['Segmented']
+    ASelect: typeof import('antdv-next')['Select']
     ASpace: typeof import('antdv-next')['Space']
+    ATable: typeof import('antdv-next')['Table']
     ATag: typeof import('antdv-next')['Tag']
+    Base: typeof import('./../src/components/config/base.vue')['default']
+    Register: typeof import('./../src/components/config/register.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
   }

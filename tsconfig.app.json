@@ -5,11 +5,16 @@
     "types": ["vite/client"],
     "allowArbitraryExtensions": true,
 
+    /* Path mapping for cleaner imports（TS ≥4.1 无 baseUrl 时相对 tsconfig 目录解析） */
+    "paths": {
+      "@/*": ["./src/*"]
+    },
+
     /* Linting */
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "erasableSyntaxOnly": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "src/**/*.vue", "types/**/*.d.ts"]
 }

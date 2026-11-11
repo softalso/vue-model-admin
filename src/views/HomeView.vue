@@ -1,4 +1,7 @@
 <script setup lang="ts">
+// useI18n / t 由 unplugin-auto-import 自动导入
+const { t } = useI18n()
+
 interface Tool {
   name: string
   purpose: string
@@ -45,14 +48,14 @@ const stack: Tool[] = [
   <section>
     <div class="mb-6 flex items-center justify-between">
       <div>
-        <h2 class="mb-1 text-2xl font-bold text-ant-primary">Vue 3 + TypeScript Starter</h2>
+        <h2 class="mb-1 text-2xl font-bold text-ant-primary">{{ t('home.title') }}</h2>
         <p class="mb-0 text-ant-text-secondary">
-          脚手架已预置完整工程化工具链，antdv-next 与 Tailwind CSS 已就绪。
+          {{ t('home.subtitle') }}
         </p>
       </div>
       <a-space>
-        <a-button type="primary">开始开发</a-button>
-        <a-button>Secondary</a-button>
+        <a-button type="primary">{{ t('home.start') }}</a-button>
+        <a-button>{{ t('home.secondary') }}</a-button>
       </a-space>
     </div>
 
