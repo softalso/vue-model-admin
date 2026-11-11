@@ -1,6 +1,10 @@
 @import 'tailwindcss';
 
-/* ===== 全局设计令牌 ===== */
+/* antdv-next 的主题 CSS 变量 → Tailwind v4 theme（官方推荐：命名空间安全入口）
+   使 bg-ant-primary / color-ant-primary / p-ant-lg 等类跟随 antdv 运行时主题 */
+@import '@antdv-next/tailwind/compat.css';
+
+/* ===== 全局设计令牌（无层，仅定义变量，不参与与 utility 的竞争） ===== */
 :root {
   --text: #44403c;
   --text-h: #1c1917;
@@ -34,39 +38,42 @@
   }
 }
 
-/* ===== 基础重置 ===== */
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
+/* ===== 基础元素样式 =====
+   放进 @layer base，让 Tailwind 的 utilities / compat 工具类（更高的层）可以覆盖它们 */
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
 
-body {
-  margin: 0;
-  min-height: 100svh;
-}
+  body {
+    margin: 0;
+    min-height: 100svh;
+  }
 
-h1,
-h2,
-h3 {
-  margin: 0 0 0.5em;
-  color: var(--text-h);
-  font-weight: 700;
-  line-height: 1.25;
-}
+  h1,
+  h2,
+  h3 {
+    margin: 0 0 0.5em;
+    color: var(--text-h);
+    font-weight: 700;
+    line-height: 1.25;
+  }
 
-p {
-  margin: 0 0 1em;
-}
+  p {
+    margin: 0 0 1em;
+  }
 
-code {
-  font-family: var(--mono);
-  font-size: 0.9em;
-  padding: 0.15em 0.4em;
-  border-radius: 4px;
-  background: var(--code-bg);
-}
+  code {
+    font-family: var(--mono);
+    font-size: 0.9em;
+    padding: 0.15em 0.4em;
+    border-radius: 4px;
+    background: var(--code-bg);
+  }
 
-a {
-  color: var(--accent);
+  a {
+    color: var(--accent);
+  }
 }
