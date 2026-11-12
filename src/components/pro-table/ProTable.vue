@@ -22,8 +22,11 @@
       </a-space>
     </div>
 
-    <!-- 表格：受控分页 + 受控勾选，统一经 change 事件上抛 current/pageSize -->
+    <!-- 表格：受控分页 + 受控勾选，统一经 change 事件上抛 current/pageSize。
+         未在 props 声明的属性走 $attrs 透传给 a-table（sticky/expandable/summary 等），
+         inherit-attrs=false 使其落到 a-table 而非外层 div。 -->
     <a-table
+      v-bind="$attrs"
       :columns="columns"
       :data-source="dataSource"
       :loading="loading"
@@ -32,7 +35,7 @@
       :pagination="paginationConfig"
       :size="size"
       :bordered="bordered"
-      :scroll="scroll"
+      :scroll="mergedScroll"
       @change="onTableChange"
     >
       <template #bodyCell="cell">
@@ -44,7 +47,7 @@
 
 <script setup lang="ts">
 import type { TablePaginationConfig, TableProps } from 'antdv-next'
-import { computed } from 'vue'
+import { computed, useAttrs } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 import type { RowKey } from '@/composables/useCrudTable'
@@ -55,7 +58,7 @@ import type { ProPagination, ProTableExpose } from './types'
  * 这里直接复用 TableProps 的既有泛型（AnyObject），列/行类型穿透交给调用方
  * 在渲染期收窄，避免把业务行泛型塞进 Table props 触发的逆变冲突。
  */
-defineOptions({ name: 'ProTable' })
+defineOptions({ name: 'ProTable', inheritAttrs: false })
 
 /** 行类型：与 antd 表格内部一致（AnyObject） */
 type Row = NonNullable<NonNullable<TableProps['dataSource']>[number]>
@@ -165,8 +168,12 @@ function onTableChange(pager: TablePaginationConfig) {
   emit('change', pager?.current ?? 1, pager?.pageSize ?? fallback?.pageSize ?? 20)
 }
 
-// 表格滚动：纵向高度透传，横向自动铺满
-const scroll = computed<{ x?: string | number; y?: string | number }>(() => {
+// 表格滚动：页面通过 $attrs 传 scroll 则完全听它的；
+// 否则由内部 scrollY（纵）与 max-content（横）兜底
+const attrs = useAttrs()
+const mergedScroll = computed<{ x?: string | number; y?: string | number }>(() => {
+  const passthrough = attrs.scroll as { x?: string | number; y?: string | number } | undefined
+  if (passthrough) return passthrough
   const s: { x?: string | number; y?: string | number } = { x: 'max-content' }
   if (props.scrollY !== undefined) s.y = props.scrollY
   return s

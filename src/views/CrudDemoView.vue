@@ -11,6 +11,7 @@
       selectable
       :page-size="10"
       scroll-y="450"
+      bordered
     >
       <!-- 工具栏右侧：新增 -->
       <template #toolbar>

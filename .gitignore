@@ -7,6 +7,9 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# MSYS2 sh.exe 崩溃转储（偶发，与本项目无关）
+*.stackdump
+
 node_modules
 dist
 dist-ssr

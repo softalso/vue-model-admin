@@ -67,7 +67,7 @@ const props = withDefaults(
     /** 表单布局 */
     layout?: 'horizontal' | 'vertical' | 'inline'
     /** label 对齐 */
-    labelAlign?: 'left' | 'right'
+    labelAlign?: 'start' | 'end'
     /** 栅格间距 */
     gutter?: number
     /** 初始表单值 */
@@ -80,7 +80,7 @@ const props = withDefaults(
     defaultSpan: 8,
     maxVisible: 6,
     layout: 'horizontal',
-    labelAlign: 'right',
+    labelAlign: 'end',
     gutter: 24,
     initialValues: () => ({}),
     submitting: false,
