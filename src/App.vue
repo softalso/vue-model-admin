@@ -1,3 +1,37 @@
+<template>
+  <BaseConfig>
+    <a-layout class="min-h-screen bg-ant-container">
+      <a-layout-header class="flex items-center justify-between px-6">
+        <span class="text-ant-text text-base font-bold">vue3-ts-starter</span>
+        <div class="flex items-center gap-4">
+          <a-menu mode="horizontal" :selected-keys="[route.path]" class="w-auto !bg-transparent">
+            <a-menu-item v-for="item in menuItems" :key="item.key" @click="router.push(item.key)">
+              {{ item.label }}
+            </a-menu-item>
+          </a-menu>
+          <a-segmented
+            v-model:value="darkMode"
+            :options="themeModeOptions"
+            size="small"
+            :aria-label="t('common.themeLabel')"
+          />
+          <a-select
+            :value="locale"
+            :options="localeOptions"
+            size="small"
+            class="w-24"
+            :aria-label="t('common.langLabel')"
+            @change="onLocaleChange"
+          />
+        </div>
+      </a-layout-header>
+      <a-layout-content class="p-6">
+        <RouterView />
+      </a-layout-content>
+    </a-layout>
+  </BaseConfig>
+</template>
+
 <script setup lang="ts">
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
@@ -40,37 +74,3 @@ function onLocaleChange(value: string | number) {
   appStore.setLocale(value as AppLocale)
 }
 </script>
-
-<template>
-  <BaseConfig>
-    <a-layout class="min-h-screen bg-ant-container">
-      <a-layout-header class="flex items-center justify-between px-6">
-        <span class="text-ant-text text-base font-bold">vue3-ts-starter</span>
-        <div class="flex items-center gap-4">
-          <a-menu mode="horizontal" :selected-keys="[route.path]" class="w-auto !bg-transparent">
-            <a-menu-item v-for="item in menuItems" :key="item.key" @click="router.push(item.key)">
-              {{ item.label }}
-            </a-menu-item>
-          </a-menu>
-          <a-segmented
-            v-model:value="darkMode"
-            :options="themeModeOptions"
-            size="small"
-            :aria-label="t('common.themeLabel')"
-          />
-          <a-select
-            :value="locale"
-            :options="localeOptions"
-            size="small"
-            class="w-24"
-            :aria-label="t('common.langLabel')"
-            @change="onLocaleChange"
-          />
-        </div>
-      </a-layout-header>
-      <a-layout-content class="p-6">
-        <RouterView />
-      </a-layout-content>
-    </a-layout>
-  </BaseConfig>
-</template>

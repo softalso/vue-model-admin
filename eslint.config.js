@@ -29,5 +29,12 @@ export default defineConfigWithVueTs(
   pluginVue.configs['flat/strongly-recommended'],
   pluginVue.configs['flat/recommended'],
   vueTsConfigs.recommended,
+  {
+    name: 'project/sfc-block-order',
+    // 项目约定：SFC 顶层块顺序 template → script → style（写新组件时 eslint --fix 可自动调整）
+    rules: {
+      'vue/block-order': ['error', { order: ['template', 'script', 'style'] }],
+    },
+  },
   skipFormatting,
 )

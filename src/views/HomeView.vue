@@ -1,3 +1,31 @@
+<template>
+  <section>
+    <div class="mb-6 flex items-center justify-between">
+      <div>
+        <h2 class="mb-1 text-2xl font-bold text-ant-primary">{{ t('home.title') }}</h2>
+        <p class="mb-0 text-ant-text-secondary">
+          {{ t('home.subtitle') }}
+        </p>
+      </div>
+      <a-space>
+        <a-button type="primary">{{ t('home.start') }}</a-button>
+        <a-button>{{ t('home.secondary') }}</a-button>
+      </a-space>
+    </div>
+
+    <a-row :gutter="[16, 16]">
+      <a-col v-for="item in stack" :key="item.name" :xs="24" :sm="12" :lg="8">
+        <a-card :title="item.name" hoverable>
+          <template #extra>
+            <a-tag color="blue">{{ item.purpose }}</a-tag>
+          </template>
+          <p class="mb-0 text-ant-text-secondary">{{ item.config }}</p>
+        </a-card>
+      </a-col>
+    </a-row>
+  </section>
+</template>
+
 <script setup lang="ts">
 // useI18n / t 由 unplugin-auto-import 自动导入
 const { t } = useI18n()
@@ -43,31 +71,3 @@ const stack: Tool[] = [
   },
 ]
 </script>
-
-<template>
-  <section>
-    <div class="mb-6 flex items-center justify-between">
-      <div>
-        <h2 class="mb-1 text-2xl font-bold text-ant-primary">{{ t('home.title') }}</h2>
-        <p class="mb-0 text-ant-text-secondary">
-          {{ t('home.subtitle') }}
-        </p>
-      </div>
-      <a-space>
-        <a-button type="primary">{{ t('home.start') }}</a-button>
-        <a-button>{{ t('home.secondary') }}</a-button>
-      </a-space>
-    </div>
-
-    <a-row :gutter="[16, 16]">
-      <a-col v-for="item in stack" :key="item.name" :xs="24" :sm="12" :lg="8">
-        <a-card :title="item.name" hoverable>
-          <template #extra>
-            <a-tag color="blue">{{ item.purpose }}</a-tag>
-          </template>
-          <p class="mb-0 text-ant-text-secondary">{{ item.config }}</p>
-        </a-card>
-      </a-col>
-    </a-row>
-  </section>
-</template>

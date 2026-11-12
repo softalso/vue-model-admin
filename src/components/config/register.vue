@@ -1,3 +1,7 @@
+<template>
+  <slot />
+</template>
+
 <script setup lang="ts">
 import { App, theme } from 'antdv-next'
 import { watchEffect } from 'vue'
@@ -23,7 +27,3 @@ registerApp({
   modal,
 })
 </script>
-
-<template>
-  <slot />
-</template>

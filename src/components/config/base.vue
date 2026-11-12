@@ -1,3 +1,13 @@
+<template>
+  <a-config-provider :locale="antdLocale" :theme="theme">
+    <a-app>
+      <ConfigRegister>
+        <slot />
+      </ConfigRegister>
+    </a-app>
+  </a-config-provider>
+</template>
+
 <script setup lang="ts">
 import type { Locale } from 'antdv-next/locale/index'
 
@@ -37,13 +47,3 @@ watch(
   },
 )
 </script>
-
-<template>
-  <a-config-provider :locale="antdLocale" :theme="theme">
-    <a-app>
-      <ConfigRegister>
-        <slot />
-      </ConfigRegister>
-    </a-app>
-  </a-config-provider>
-</template>
