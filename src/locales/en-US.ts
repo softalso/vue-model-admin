@@ -6,6 +6,7 @@ export const messages: MessageSchema = {
   nav: {
     home: 'Home',
     about: 'About',
+    crudDemo: 'CRUD Demo',
   },
   home: {
     title: 'Vue 3 + TypeScript Starter',
@@ -30,6 +31,38 @@ export const messages: MessageSchema = {
     light: 'Light',
     dark: 'Dark',
     auto: 'Auto',
+  },
+  proSearch: {
+    search: 'Search',
+    reset: 'Reset',
+    expand: 'Expand',
+    collapse: 'Collapse',
+  },
+  proTable: {
+    selected: 'Selected {count}',
+    total: 'Total {total}',
+    clearSelect: 'Clear selection',
+  },
+  crudDemo: {
+    title: 'CRUD Template Page',
+    desc: 'ProCrudPage template demo: pass search fields, columns and a request fn — search/pagination/selection out of the box.',
+    add: 'Add',
+    batchDelete: 'Batch Delete',
+    edit: 'Edit',
+    delete: 'Delete',
+    name: 'Name',
+    namePh: 'Input name keyword',
+    status: 'Status',
+    active: 'Active',
+    inactive: 'Inactive',
+    createdAt: 'Created At',
+    action: 'Actions',
+    record: 'Record',
+    type: 'Type',
+    addTodo: 'Wire up add logic here',
+    editTodo: 'Wire up edit logic here',
+    deleteTodo: 'Wire up delete logic here',
+    batchDeleteTodo: 'Wire up batch delete logic here',
   },
 }
 

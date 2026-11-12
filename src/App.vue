@@ -55,6 +55,7 @@ const { darkMode } = useDarkMode()
 const menuItems = computed(() => [
   { key: '/', label: t('nav.home') },
   { key: '/about', label: t('nav.about') },
+  { key: '/demo/crud', label: t('nav.crudDemo') },
 ])
 
 const localeOptions = [

@@ -13,6 +13,11 @@ const router = createRouter({
       name: 'about',
       component: () => import('../views/AboutView.vue'),
     },
+    {
+      path: '/demo/crud',
+      name: 'crud-demo',
+      component: () => import('../views/CrudDemoView.vue'),
+    },
   ],
 })
 

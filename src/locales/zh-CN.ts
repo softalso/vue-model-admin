@@ -4,6 +4,7 @@ export const messages = {
   nav: {
     home: '首页',
     about: '关于',
+    crudDemo: 'CRUD 模板',
   },
   home: {
     title: 'Vue 3 + TypeScript Starter',
@@ -28,6 +29,38 @@ export const messages = {
     light: '浅色',
     dark: '深色',
     auto: '跟随系统',
+  },
+  proSearch: {
+    search: '查询',
+    reset: '重置',
+    expand: '展开',
+    collapse: '收起',
+  },
+  proTable: {
+    selected: '已选 {count} 项',
+    total: '共 {total} 条',
+    clearSelect: '取消选择',
+  },
+  crudDemo: {
+    title: 'CRUD 模板页',
+    desc: 'ProCrudPage 模板切片演示：只传查询字段、列与请求函数，搜索/翻页/勾选/分页开箱即用。',
+    add: '新增',
+    batchDelete: '批量删除',
+    edit: '编辑',
+    delete: '删除',
+    name: '名称',
+    namePh: '输入名称关键词',
+    status: '状态',
+    active: '启用',
+    inactive: '停用',
+    createdAt: '创建日期',
+    action: '操作',
+    record: '记录',
+    type: '类型',
+    addTodo: '此处接入新增逻辑',
+    editTodo: '此处接入编辑逻辑',
+    deleteTodo: '此处接入删除逻辑',
+    batchDeleteTodo: '此处接入批量删除逻辑',
   },
 }
 
