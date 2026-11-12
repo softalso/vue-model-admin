@@ -4,7 +4,45 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
+
+/**
+ * 仅对 Edge 浏览器剥离 dev server 返回 JS 内联 sourcemap 尾注释。
+ *
+ * 背景：Edge devtools 解析「sourceMappingURL=data:…」的内联 sourcemap 开销极大，
+ * 巨型 vite 框架代码触发 devtools 卡顿；同一映射放到外部 .map 文件时则正常。
+ *
+ * 机制：configureServer 中间件命中 Edg/ UA 才生效，其余浏览器完全绕开；
+ * 劫持 res.end，仅对 content-type 为 JS 的真实字符串响应删掉行尾
+ * `//# sourceMappingURL=data:…` 注释（data: 前缀用于放行常规外链 map）。
+ * 代价是 Edge 下 vite dev 模块失去行级映射，属实验性取舍；
+ * 构建产物走外部 .map，本插件不参与，不受影响。
+ */
+function stripSourcemapForEdge(): Plugin {
+  const isEdgeUA = (ua: unknown) => typeof ua === 'string' && /Edg\/\d/.test(ua)
+  return {
+    name: 'strip-sourcemap-for-edge',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (!isEdgeUA(req.headers['user-agent'])) return next()
+        const originalEnd = res.end.bind(res)
+        res.end = (chunk?: unknown, ...rest: unknown[]) => {
+          let body = chunk
+          const contentType = res.getHeader('content-type')
+          const isJs =
+            typeof contentType === 'string' &&
+            (contentType.includes('javascript') || contentType.includes('ecmascript'))
+          if (isJs && typeof body === 'string') {
+            body = body.replace(/\n?\/\/# sourceMappingURL=data:[^\n]*(?:\n|$)/, '\n')
+          }
+          const callback = rest.find((arg): arg is () => void => typeof arg === 'function')
+          return originalEnd(body, callback)
+        }
+        next()
+      })
+    },
+  }
+}
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -21,6 +59,7 @@ export default defineConfig({
       dts: 'types/components.d.ts',
       resolvers: [AntdvNextResolver()],
     }),
+    stripSourcemapForEdge(),
     vue(),
     tailwindcss(),
   ],
