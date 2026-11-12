@@ -39,12 +39,20 @@
 
 <script setup lang="ts">
 import type { FormInstance } from 'antdv-next'
-import { DatePicker, Input, Select } from 'antdv-next'
+import {
+  Cascader,
+  DatePicker,
+  Input,
+  Select,
+  TimePicker,
+  TimeRangePicker,
+  TreeSelect,
+} from 'antdv-next'
 import type { Component } from 'vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
-import type { ProSearchExpose, SearchField, SelectOption } from './types'
+import type { ProSearchExpose, SearchField, SearchOption } from './types'
 
 defineOptions({ name: 'ProSearch' })
 
@@ -101,40 +109,77 @@ const visibleFields = computed(() => {
 })
 
 // ---- 控件解析 ----------------------------------------------------
-const controlMap: { input: Component; select: Component; 'date-range': Component } = {
+const controlMap: Record<NonNullable<SearchField['type']>, Component> = {
   input: Input,
   select: Select,
   'date-range': DatePicker.RangePicker,
+  cascader: Cascader,
+  'tree-select': TreeSelect,
+  time: TimePicker,
+  'time-range': TimeRangePicker,
 }
 
 function resolveControl(type: SearchField['type']): Component {
   return controlMap[type ?? 'input']
 }
 
-// 异步选项（reactive Map 保证模板响应式）
-const optionStore = reactive(new Map<string, SelectOption[]>())
+// 异步选项（reactive Map 保证模板响应式），select / cascader / tree-select 共用
+const optionStore = reactive(new Map<string, SearchOption[]>())
 
+/**
+ * 组装控件 props：
+ * - 页面传入 field.props 优先级最高，可覆盖内部默认值（含 placeholder/format 等）；
+ * - 数据入口（options/treeData）固定走 field.options / field.request，
+ *   与行为属性分离，避免页面误传导致数据源失效；
+ * - 树形控件默认适配 fieldNames（label/value/children）。
+ */
 function controlProps(field: SearchField): Record<string, unknown> {
   const base: Record<string, unknown> = {
     placeholder: field.placeholder,
     allowClear: true,
     ...field.props,
   }
-  if (field.type === 'select') {
-    base.options = optionStore.get(field.field) ?? field.options ?? []
-  }
-  if (field.type === 'date-range') {
-    // 让 v-model 直接产出字符串日期，方便对接后端
-    base.valueFormat = 'YYYY-MM-DD'
-    base.format = 'YYYY-MM-DD'
+  const options = optionStore.get(field.field) ?? field.options ?? []
+
+  switch (field.type) {
+    case 'select':
+      base.options = options
+      break
+    case 'cascader':
+      base.options = options
+      break
+    case 'tree-select':
+      // tree-select 使用 treeData；统一把内部字段映射为 label/value/children
+      base.treeData = options
+      base.fieldNames ??= { label: 'label', value: 'value', children: 'children' }
+      break
+    case 'date-range':
+      // 让 v-model 直接产出字符串日期，方便对接后端；页面传 format/valueFormat 可覆盖
+      base.valueFormat ??= 'YYYY-MM-DD'
+      base.format ??= 'YYYY-MM-DD'
+      break
+    case 'time':
+      base.valueFormat ??= 'HH:mm:ss'
+      base.format ??= 'HH:mm:ss'
+      break
+    case 'time-range':
+      // 时间范围：v-model 产出 [string, string]
+      base.valueFormat ??= 'HH:mm:ss'
+      base.format ??= 'HH:mm:ss'
+      break
+    default:
+      break
   }
   return base
 }
 
-// ---- 异步选项加载 --------------------------------------------------
+// ---- 异步选项加载（含树形控件） -------------------------------------
 async function loadMissingOptions(fields: SearchField[]) {
   const pendings = fields.filter(
-    (f) => f.type === 'select' && f.request && !optionStore.has(f.field),
+    (f) =>
+      (f.type === 'select' || f.type === 'cascader' || f.type === 'tree-select') &&
+      f.request &&
+      !optionStore.has(f.field),
   )
   await Promise.all(
     pendings.map((f) => f.request!().then((opts) => optionStore.set(f.field, opts))),

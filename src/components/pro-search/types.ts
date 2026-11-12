@@ -1,12 +1,18 @@
 import type { Rule } from 'antdv-next'
 
 /** 查询区字段类型 */
-export type SearchFieldType = 'input' | 'select' | 'date-range'
+export type SearchFieldType =
+  'input' | 'select' | 'date-range' | 'cascader' | 'tree-select' | 'time' | 'time-range'
 
-/** 下拉选项 */
-export interface SelectOption {
+/**
+ * 选项类型：支持扁平（select）与树形（cascader / tree-select）。
+ * - select 使用扁平的 { label, value }
+ * - 树形控件对树形选项统一适配 label/value/children，内部会为 tree-select 映射 fieldNames
+ */
+export interface SearchOption {
   label: string
   value: string | number
+  children?: SearchOption[]
 }
 
 /**
@@ -23,16 +29,20 @@ export interface SearchField {
   type?: SearchFieldType
   /** 栅格占位，默认 8（一行 3 个） */
   span?: number
-  /** 静态下拉选项（type=select 时） */
-  options?: SelectOption[]
+  /** 选项（select 为扁平列表；cascader / tree-select 为树形结构） */
+  options?: SearchOption[]
   /**
-   * 异步加载下拉选项（type=select 时）。
+   * 异步加载选项（select / cascader / tree-select 均可）。
    * 传入后优先于此请求结果，忽略 options；组件挂载时调用一次。
    */
-  request?: () => Promise<SelectOption[]>
+  request?: () => Promise<SearchOption[]>
   /** 占位文案（页面自行 t() 后传入） */
   placeholder?: string
-  /** 透传给具体控件的 props，例如 { allowClear, showSearch } */
+  /**
+   * 透传给具体控件的 props，例如 { allowClear, showSearch }。
+   * 注意：options / treeData / fieldNames 等由组件内部根据 type 生成，
+   * 若页面传入同名 key 会覆盖默认值。
+   */
   props?: Record<string, unknown>
   /** 校验规则透传给 a-form-item */
   rules?: Rule[]

@@ -90,6 +90,13 @@ async function fetchRows(
   let rows = seedRows
   if (params.name) rows = rows.filter((r) => r.name.includes(String(params.name)))
   if (params.status) rows = rows.filter((r) => r.status === params.status)
+  // category 值为级联路径数组，如 ['gz', 'store']；org 值为树节点 value 数组
+  if (Array.isArray(params.category) && params.category.length) {
+    rows = rows.filter((r) => r.type === String((params.category as unknown[]).at(-1)))
+  }
+  if (Array.isArray(params.org) && params.org.length) {
+    rows = rows.filter((r) => r.type === String((params.org as unknown[])[0]))
+  }
   const start = (params.page.pageIndex - 1) * params.page.pageSize
   return {
     data: rows.slice(start, start + params.page.pageSize),
@@ -109,7 +116,54 @@ const searchFields: SearchField[] = [
       { label: t('crudDemo.inactive'), value: 'inactive' },
     ],
   },
+  {
+    field: 'category',
+    label: t('crudDemo.category'),
+    type: 'cascader',
+    props: {
+      disabled: true,
+    },
+    options: [
+      {
+        label: t('crudDemo.catGuangzhou'),
+        value: 'gz',
+        children: [
+          { label: t('crudDemo.catStore'), value: 'store' },
+          { label: t('crudDemo.catFactory'), value: 'factory' },
+        ],
+      },
+      {
+        label: t('crudDemo.catShenzhen'),
+        value: 'sz',
+        children: [{ label: t('crudDemo.catOffice'), value: 'office' }],
+      },
+    ],
+  },
+  {
+    field: 'org',
+    label: t('crudDemo.org'),
+    type: 'tree-select',
+    options: [
+      {
+        label: t('crudDemo.orgHq'),
+        value: 'hq',
+        children: [
+          { label: t('crudDemo.orgSales'), value: 'sales' },
+          { label: t('crudDemo.orgOps'), value: 'ops' },
+        ],
+      },
+      { label: t('crudDemo.orgBranch'), value: 'branch' },
+    ],
+  },
   { field: 'createdAt', label: t('crudDemo.createdAt'), type: 'date-range' },
+  {
+    field: 'startTime',
+    label: t('crudDemo.startTime'),
+    type: 'time',
+    // 演示 props 覆盖内部默认值：时间格式改成不带秒
+    props: { format: 'HH:mm', valueFormat: 'HH:mm' },
+  },
+  { field: 'activeWindow', label: t('crudDemo.activeWindow'), type: 'time-range' },
 ]
 
 // 表格列定义，title 全部走 t()；bodyCell 中 record 收窄后使用。
