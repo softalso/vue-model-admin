@@ -14,7 +14,7 @@
       scroll-y="450"
       bordered
       show-column-settings
-      :column-settings="{ fixedKeys: ['sort', 'action'] }"
+      :column-settings="{ fixedKeys: ['dragsort', 'action'] }"
       row-sortable
       row-sort-by-handle
       @row-sort="onRowSort"
@@ -33,7 +33,7 @@
 
       <!-- 单元格自定义渲染：排序手柄 / 标签 / 操作 -->
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'sort'">
+        <template v-if="column.key === 'dragsort'">
           <span class="drag-handle" draggable="true" @dragstart="onHandleDragStart(record, $event)">
             ::
           </span>
@@ -183,10 +183,14 @@ const searchFields: SearchField[] = [
 // 表格列定义，title 全部走 t()；bodyCell 中 record 收窄后使用。
 // 说明：columns 使用宽类型（AnyObject），与 antd 官方示例一致——列 render/插槽的行类型
 // 由渲染期收窄提供，避免把业务行泛型穿透进表格导致的逆变类型冲突。
+// 注意：「名称」列不设 width —— antdv resizable 的平衡策略要求至少一列
+// 无数值宽度作为「弹性列」吸收容器余量，否则拖宽某列时兄弟列会被按比例
+// 拉伸（宽窄难精准）。去掉某列 width 即让拖动精确落入目标宽度。
 const columns: TableColumnsType = [
-  // 手柄列：width 仅作占位，special 渲染在 bodyCell（fixedKeys 需包含该 key 防误藏）
-  { key: 'sort', width: 48 },
-  { title: t('crudDemo.name'), dataIndex: 'name', key: 'name', width: 220 },
+  // 手柄列：width 仅作占位，special 渲染在 bodyCell（fixedKeys 需包含该 key 防误藏）。
+  // key 用 dragsort 而非 sort，避免与后端排序字段/列排序语义撞名。
+  { key: 'dragsort', width: 48 },
+  { title: t('crudDemo.name'), dataIndex: 'name', key: 'name' },
   { title: t('crudDemo.type'), dataIndex: 'type', key: 'type', width: 120 },
   { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 120 },
   { title: t('crudDemo.createdAt'), dataIndex: 'createdAt', key: 'createdAt', width: 140 },

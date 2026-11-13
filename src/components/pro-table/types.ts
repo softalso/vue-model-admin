@@ -6,7 +6,13 @@ export interface ColumnSettings {
   storageKey?: string
   /** 不可隐藏的列 key（如「操作」列），面板中禁用 */
   fixedKeys?: string[]
-  /** 是否启用列宽拖拽调整（1.8.1 ColumnType.resizable），默认 true */
+  /**
+   * 是否启用列宽拖拽调整（1.8.1 ColumnType.resizable），默认 true。
+   *
+   * 注意 antdv 1.6+ 的平衡策略：若全部列都带数值 width 且总和小于容器宽度，
+   * 拖宽某列时其余列会被等比拉伸「补满」，导致落不到目标宽度。要让拖宽精确，
+   * 需至少留一列不设 width 作为弹性列吸收余量（见 antdv table 文档 resizable）。
+   */
   resizable?: boolean
 }
 
