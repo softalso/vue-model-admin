@@ -68,7 +68,7 @@
          inherit-attrs=false 使其落到 a-table 而非外层 div。 -->
     <a-table
       v-bind="$attrs"
-      :columns="effectiveColumns"
+      :columns="widthAdjustedColumns"
       :data-source="renderData"
       :loading="loading"
       :row-key="rowKeyResolver"
@@ -99,6 +99,7 @@ import type { RowKey } from '@/composables/useCrudTable'
 import type {
   ColumnSettings,
   ColumnSettingsStorage,
+  ColumnWidths,
   ProPagination,
   ProTableExpose,
   RowSortResult,
@@ -158,10 +159,14 @@ const props = withDefaults(
     loading?: boolean
     /** 是否渲染「列设置」下拉（默认 false） */
     showColumnSettings?: boolean
-    /** 列设置配置：显隐 + 列宽调整 */
+    /** 列设置配置：显隐 */
     columnSettings?: ColumnSettings
     /** 受控隐藏列 key（可选；不传则内部维护并写 storage） */
     columnHiddenKeys?: string[]
+    /** 启用列宽拖拽调整（默认 false；列级 resizable:false/minWidth 尊重列自身声明） */
+    columnResizable?: boolean
+    /** 列宽记忆 key（默认 `pro-crud:column-width:{routeName}`；与列显隐存储独立） */
+    columnResizableStorageKey?: string
     /** 开启行拖拽排序 */
     rowSortable?: boolean
     /** 手柄模式：仅手柄可拖（配合页面渲染 sort 列），默认 false=整行拖 */
@@ -183,6 +188,8 @@ const props = withDefaults(
     showColumnSettings: false,
     columnSettings: undefined,
     columnHiddenKeys: undefined,
+    columnResizable: false,
+    columnResizableStorageKey: undefined,
     rowSortable: false,
     rowSortByHandle: false,
   },
@@ -202,8 +209,8 @@ const emit = defineEmits<{
 const { t } = useI18n()
 const route = useRoute()
 
-// ---- 列设置：显隐 + 列宽 的记忆与过滤 ----
-/** 本地记忆 key：显式 storageKey > 默认 pro-crud:column:{routeName} */
+// ---- 列显隐：记忆与过滤 ----
+/** 显隐记忆 key：显式 storageKey > 默认 pro-crud:column:{routeName} */
 const columnStorageKey = computed(() => {
   const custom = props.columnSettings?.storageKey
   if (custom) return custom
@@ -211,30 +218,20 @@ const columnStorageKey = computed(() => {
   return name ? `pro-crud:column:${name}` : 'pro-crud:column:default'
 })
 
-/** 从 localStorage 读取列设置（防 JSON 损坏） */
-function readColumnStorage(): ColumnSettingsStorage {
+/** 从 localStorage 读取隐藏列（防 JSON 损坏） */
+function readHiddenKeys(): string[] {
   try {
     const raw = window.localStorage.getItem(columnStorageKey.value)
-    if (!raw) return { hiddenKeys: [], columnWidths: {} }
+    if (!raw) return []
     const parsed = JSON.parse(raw) as Partial<ColumnSettingsStorage>
-    return {
-      hiddenKeys: Array.isArray(parsed.hiddenKeys) ? parsed.hiddenKeys : [],
-      columnWidths:
-        parsed.columnWidths && typeof parsed.columnWidths === 'object' ? parsed.columnWidths : {},
-    }
+    return Array.isArray(parsed.hiddenKeys) ? parsed.hiddenKeys : []
   } catch {
-    return { hiddenKeys: [], columnWidths: {} }
+    return []
   }
 }
 
-/** 初始记忆（读一次复用，避免重复读 storage） */
-const initialStorage = readColumnStorage()
-
-/** 列宽记忆表：columnKey -> width */
-const columnWidths = ref<Record<string, number>>(initialStorage.columnWidths)
-
 /** 隐藏列 key 集（内部默认值；父级传 columnHiddenKeys 时受控接管） */
-const innerHiddenKeys = ref<string[]>(initialStorage.hiddenKeys)
+const innerHiddenKeys = ref<string[]>(readHiddenKeys())
 
 /** 隐藏列 key：受控与非受控统一出口 */
 const hiddenKeys = computed<string[]>({
@@ -250,24 +247,11 @@ const hiddenKeys = computed<string[]>({
 /** 不可隐藏列 key 集合 */
 const fixedKeySet = computed(() => new Set(props.columnSettings?.fixedKeys ?? []))
 
-/** 有效列：过滤隐藏列 + 回写列宽 + 注入 resizable（分组列不注入，保持透传） */
+/** 有效列：仅过滤隐藏列（分组列保持透传） */
 const effectiveColumns = computed<TableColumnsType>(() => {
   const cols = props.columns ?? []
   const hidden = new Set(hiddenKeys.value)
-  return cols
-    .filter((col) => !hidden.has(columnKeyOf(col)))
-    .map((col) => {
-      if (isColumnGroup(col)) return col
-      const key = columnKeyOf(col)
-      const next = { ...col } as Record<string, unknown> & typeof col
-      // 无显式 key 时兜底补 key，保证 resizeColumn 的 columnKey 与列 key 稳定对齐
-      if (next.key === undefined && key) next.key = key
-      const savedWidth = columnWidths.value[key]
-      if (savedWidth !== undefined) next.width = savedWidth
-      const resizable = props.columnSettings?.resizable ?? true
-      if (resizable) next.resizable = true
-      return next as NonNullable<TableColumnsType>[number]
-    })
+  return cols.filter((col) => !hidden.has(columnKeyOf(col)))
 })
 
 /** 列设置面板选项：非分组列，title 取列标题（字符串），固定列标 disabled */
@@ -315,11 +299,72 @@ function toggleCheckAll() {
   visibleColumnKeys.value = checkAllState.value.checked ? [] : all
 }
 
-/** 恢复默认：清空隐藏 + 清空列宽 */
+/** 恢复默认列显隐：清空隐藏 */
 function resetColumnSettings() {
   hiddenKeys.value = []
-  columnWidths.value = {}
 }
+
+// ---- 列显隐记忆写入：防抖落盘 ----
+let hiddenKeysTimer: number | undefined
+watch(
+  hiddenKeys,
+  () => {
+    window.clearTimeout(hiddenKeysTimer)
+    hiddenKeysTimer = window.setTimeout(() => {
+      const data: ColumnSettingsStorage = { hiddenKeys: [...hiddenKeys.value] }
+      window.localStorage.setItem(columnStorageKey.value, JSON.stringify(data))
+    }, 200)
+  },
+  { deep: true },
+)
+
+// ---- 列宽：独立开关 / 独立记忆 / 独立注入 ----
+/** 列宽记忆 key：显式 columnResizableStorageKey > 默认 pro-crud:column-width:{routeName} */
+const columnWidthStorageKey = computed(() => {
+  const custom = props.columnResizableStorageKey
+  if (custom) return custom
+  const name = typeof route.name === 'string' ? route.name : ''
+  return name ? `pro-crud:column-width:${name}` : 'pro-crud:column-width:default'
+})
+
+/** 从 localStorage 读取列宽记忆 */
+function readColumnWidths(): ColumnWidths {
+  try {
+    const raw = window.localStorage.getItem(columnWidthStorageKey.value)
+    if (!raw) return {}
+    const parsed = JSON.parse(raw) as Partial<ColumnWidths>
+    return parsed && typeof parsed === 'object' ? (parsed as ColumnWidths) : {}
+  } catch {
+    return {}
+  }
+}
+
+/** 列宽记忆表：columnKey -> width */
+const columnWidths = ref<ColumnWidths>(readColumnWidths())
+
+/**
+ * 列宽应用列：在显隐过滤基础上，开启 columnResizable 时注入 resizable
+ * 并回写记忆宽度（列自身 resizable 为 false/minWidth 声明不被覆盖）。
+ *
+ * 注意 antdv 1.6+ 平衡策略：全部列带数值 width 且总和 < 容器宽度时，
+ * 拖宽某列会使兄弟列等比拉伸、落不到目标宽；留一列无 width 作弹性列
+ * 吸收余量即可精确落位（见 antdv table resizable 文档）。
+ */
+const widthAdjustedColumns = computed<TableColumnsType>(() => {
+  if (!props.columnResizable) return effectiveColumns.value
+  return effectiveColumns.value.map((col) => {
+    if (isColumnGroup(col)) return col
+    const key = columnKeyOf(col)
+    const next = { ...col } as Record<string, unknown> & typeof col
+    // 无显式 key 时兜底补 key，保证 resizeColumn 的 columnKey 与列 key 稳定对齐
+    if (next.key === undefined && key) next.key = key
+    const savedWidth = columnWidths.value[key]
+    if (savedWidth !== undefined) next.width = savedWidth
+    // 列自身未声明 resizable 时才注入默认（列可显式 resizable:false 关闭单列）
+    if (next.resizable === undefined) next.resizable = true
+    return next as NonNullable<TableColumnsType>[number]
+  })
+})
 
 /** 列宽拖动结束：按列 key 回写记忆表（resizeColumn 事件的 columnKey 即列 key） */
 function onColumnResize(width: number, _column: unknown, columnKey: unknown) {
@@ -328,17 +373,18 @@ function onColumnResize(width: number, _column: unknown, columnKey: unknown) {
   columnWidths.value = { ...columnWidths.value, [key]: width }
 }
 
-let writeTimer: number | undefined
+/** 恢复默认列宽：清空记忆 */
+function resetColumnWidths() {
+  columnWidths.value = {}
+}
+
+let widthsTimer: number | undefined
 watch(
-  [hiddenKeys, columnWidths],
+  columnWidths,
   () => {
-    window.clearTimeout(writeTimer)
-    writeTimer = window.setTimeout(() => {
-      const data: ColumnSettingsStorage = {
-        hiddenKeys: [...hiddenKeys.value],
-        columnWidths: { ...columnWidths.value },
-      }
-      window.localStorage.setItem(columnStorageKey.value, JSON.stringify(data))
+    window.clearTimeout(widthsTimer)
+    widthsTimer = window.setTimeout(() => {
+      window.localStorage.setItem(columnWidthStorageKey.value, JSON.stringify(columnWidths.value))
     }, 200)
   },
   { deep: true },
@@ -472,7 +518,7 @@ const mergedScroll = computed<{ x?: string | number; y?: string | number }>(() =
   return s
 })
 
-// ---- 暴露：清空 / 设置勾选 / 列设置重置 / 手柄拖源 ----
+// ---- 暴露：清空 / 设置勾选 / 列设置重置 / 列宽重置 / 手柄拖源 ----
 defineExpose<ProTableExpose<Row>>({
   clearSelection,
   selectAll(keys: RowKey[]) {
@@ -482,6 +528,7 @@ defineExpose<ProTableExpose<Row>>({
     emit('update:selectedRowKeys', [])
   },
   resetColumnSettings,
+  resetColumnWidths,
   startRowDrag,
 })
 </script>

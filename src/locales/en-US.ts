@@ -82,6 +82,8 @@ export const messages: MessageSchema = {
     activeWindow: 'Active Window',
     rowSortMoved: 'moved from row {from} to row {to}',
     rowSortTodo: 'row order changed; wire up the sort API here',
+    resetColumnWidths: 'Reset widths',
+    resetColumnWidthsDone: 'Column widths reset',
   },
 }
 

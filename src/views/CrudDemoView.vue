@@ -15,13 +15,17 @@
       bordered
       show-column-settings
       :column-settings="{ fixedKeys: ['dragsort', 'action'] }"
+      column-resizable
       row-sortable
       row-sort-by-handle
       @row-sort="onRowSort"
     >
-      <!-- 工具栏右侧：新增 -->
+      <!-- 工具栏右侧：新增 / 重置列宽 -->
       <template #toolbar>
         <a-button type="primary" size="small" @click="onAdd">{{ t('crudDemo.add') }}</a-button>
+        <a-button size="small" @click="onResetColumnWidths">{{
+          t('crudDemo.resetColumnWidths')
+        }}</a-button>
       </template>
 
       <!-- 批量操作条：仅勾选后展示 -->
@@ -221,6 +225,12 @@ function onBatchDelete(keys: unknown[] | readonly unknown[], clear?: () => void)
 /** 拖动手柄：把源行交给内部 ProTable 的 startRowDrag 记录 */
 function onHandleDragStart(record: Record<string, unknown>, event: DragEvent) {
   crudRef.value?.tableRef?.value?.startRowDrag(record, event)
+}
+
+/** 重置列宽为默认 */
+function onResetColumnWidths() {
+  crudRef.value?.tableRef?.value?.resetColumnWidths()
+  message.info(t('crudDemo.resetColumnWidthsDone'))
 }
 
 /**
