@@ -1,15 +1,15 @@
 import type { RowKey } from '@/composables/useCrudTable'
 
-/** 列设置配置：显隐（列设置面板）的开关与记忆项 */
-export interface ColumnSettings {
+/** 列显隐配置（列设置面板）：记忆与固定列 */
+export interface ColumnVisibilitySettings {
   /** 本地记忆 key（默认 `pro-crud:column:{routeName}`；同页多表/路由名取不到时必传区分） */
   storageKey?: string
   /** 不可隐藏的列 key（如「操作」列），面板中禁用 */
   fixedKeys?: string[]
 }
 
-/** 列设置持久化结构：隐藏列 key 集合（存隐藏集：新增列默认显示） */
-export interface ColumnSettingsStorage {
+/** 列显隐持久化结构：隐藏列 key 集合（存隐藏集：新增列默认显示） */
+export interface ColumnVisibilityStorage {
   hiddenKeys: string[]
 }
 

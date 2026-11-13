@@ -14,7 +14,7 @@
       scroll-y="450"
       bordered
       show-column-settings
-      :column-settings="{ fixedKeys: ['dragsort', 'action'] }"
+      :column-visibility-settings="{ fixedKeys: ['dragsort', 'action'] }"
       column-resizable
       row-sortable
       row-sort-by-handle

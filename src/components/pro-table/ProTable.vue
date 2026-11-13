@@ -77,6 +77,7 @@
       :size="size"
       :bordered="bordered"
       :scroll="mergedScroll"
+      :table-layout="tableLayout"
       :on-row="rowDnDHandlers"
       @change="onTableChange"
       @resize-column="onColumnResize"
@@ -97,8 +98,8 @@ import { useRoute } from 'vue-router'
 
 import type { RowKey } from '@/composables/useCrudTable'
 import type {
-  ColumnSettings,
-  ColumnSettingsStorage,
+  ColumnVisibilitySettings,
+  ColumnVisibilityStorage,
   ColumnWidths,
   ProPagination,
   ProTableExpose,
@@ -159,8 +160,8 @@ const props = withDefaults(
     loading?: boolean
     /** 是否渲染「列设置」下拉（默认 false） */
     showColumnSettings?: boolean
-    /** 列设置配置：显隐 */
-    columnSettings?: ColumnSettings
+    /** 列显隐配置：记忆与固定列 */
+    columnVisibilitySettings?: ColumnVisibilitySettings
     /** 受控隐藏列 key（可选；不传则内部维护并写 storage） */
     columnHiddenKeys?: string[]
     /** 启用列宽拖拽调整（默认 false；列级 resizable:false/minWidth 尊重列自身声明） */
@@ -186,7 +187,7 @@ const props = withDefaults(
     bordered: false,
     loading: false,
     showColumnSettings: false,
-    columnSettings: undefined,
+    columnVisibilitySettings: undefined,
     columnHiddenKeys: undefined,
     columnResizable: false,
     columnResizableStorageKey: undefined,
@@ -212,7 +213,7 @@ const route = useRoute()
 // ---- 列显隐：记忆与过滤 ----
 /** 显隐记忆 key：显式 storageKey > 默认 pro-crud:column:{routeName} */
 const columnStorageKey = computed(() => {
-  const custom = props.columnSettings?.storageKey
+  const custom = props.columnVisibilitySettings?.storageKey
   if (custom) return custom
   const name = typeof route.name === 'string' ? route.name : ''
   return name ? `pro-crud:column:${name}` : 'pro-crud:column:default'
@@ -223,7 +224,7 @@ function readHiddenKeys(): string[] {
   try {
     const raw = window.localStorage.getItem(columnStorageKey.value)
     if (!raw) return []
-    const parsed = JSON.parse(raw) as Partial<ColumnSettingsStorage>
+    const parsed = JSON.parse(raw) as Partial<ColumnVisibilityStorage>
     return Array.isArray(parsed.hiddenKeys) ? parsed.hiddenKeys : []
   } catch {
     return []
@@ -245,7 +246,7 @@ const hiddenKeys = computed<string[]>({
 })
 
 /** 不可隐藏列 key 集合 */
-const fixedKeySet = computed(() => new Set(props.columnSettings?.fixedKeys ?? []))
+const fixedKeySet = computed(() => new Set(props.columnVisibilitySettings?.fixedKeys ?? []))
 
 /** 有效列：仅过滤隐藏列（分组列保持透传） */
 const effectiveColumns = computed<TableColumnsType>(() => {
@@ -311,7 +312,7 @@ watch(
   () => {
     window.clearTimeout(hiddenKeysTimer)
     hiddenKeysTimer = window.setTimeout(() => {
-      const data: ColumnSettingsStorage = { hiddenKeys: [...hiddenKeys.value] }
+      const data: ColumnVisibilityStorage = { hiddenKeys: [...hiddenKeys.value] }
       window.localStorage.setItem(columnStorageKey.value, JSON.stringify(data))
     }, 200)
   },
@@ -343,12 +344,13 @@ function readColumnWidths(): ColumnWidths {
 const columnWidths = ref<ColumnWidths>(readColumnWidths())
 
 /**
- * 列宽应用列：在显隐过滤基础上，开启 columnResizable 时注入 resizable
- * 并回写记忆宽度（列自身 resizable 为 false/minWidth 声明不被覆盖）。
+ * 列宽应用：开启 columnResizable 时给显隐过滤后的列注 `resizable: true`，
+ * 并按回写记忆覆盖 `width`。
  *
- * 注意 antdv 1.6+ 平衡策略：全部列带数值 width 且总和 < 容器宽度时，
- * 拖宽某列会使兄弟列等比拉伸、落不到目标宽；留一列无 width 作弹性列
- * 吸收余量即可精确落位（见 antdv table resizable 文档）。
+ * antdv 的宽度记忆陷阱：内部 `resizedWidths` 只在 `base === column.width`
+ * 时生效；若我们把回写宽度设回去导致 base 与 column.width 错位，内部记忆
+ * 会被丢弃，与回写互相踩，产生「左拉反增宽」的基准错乱。因此这里必须保证
+ * 只有一套宽度源——回写记忆始终写回列定义，且列定义保持稳定引用。
  */
 const widthAdjustedColumns = computed<TableColumnsType>(() => {
   if (!props.columnResizable) return effectiveColumns.value
@@ -356,17 +358,17 @@ const widthAdjustedColumns = computed<TableColumnsType>(() => {
     if (isColumnGroup(col)) return col
     const key = columnKeyOf(col)
     const next = { ...col } as Record<string, unknown> & typeof col
-    // 无显式 key 时兜底补 key，保证 resizeColumn 的 columnKey 与列 key 稳定对齐
     if (next.key === undefined && key) next.key = key
+    // 仅当本次注入过 resizable 的列才回写（列自身 resizable:false 单列关闭）
+    if (next.resizable === undefined) next.resizable = true
     const savedWidth = columnWidths.value[key]
     if (savedWidth !== undefined) next.width = savedWidth
-    // 列自身未声明 resizable 时才注入默认（列可显式 resizable:false 关闭单列）
-    if (next.resizable === undefined) next.resizable = true
     return next as NonNullable<TableColumnsType>[number]
   })
 })
 
-/** 列宽拖动结束：按列 key 回写记忆表（resizeColumn 事件的 columnKey 即列 key） */
+/** 列宽拖动结束：回写列宽记忆；同时列定义经 widthAdjustedColumns 应用后，
+ * 与 antdv 内部 resizedWidths 的 base 保持同步，判定恒真，宽度源唯一 */
 function onColumnResize(width: number, _column: unknown, columnKey: unknown) {
   const key = String(columnKey ?? '')
   if (!key) return
@@ -516,6 +518,15 @@ const mergedScroll = computed<{ x?: string | number; y?: string | number }>(() =
   const s: { x?: string | number; y?: string | number } = { x: 'max-content' }
   if (props.scrollY !== undefined) s.y = props.scrollY
   return s
+})
+
+// 表格布局：resizable 列要求 tableLayout:'fixed'（antdv 在 scroll.x:'max-content' 时会解析成 auto，
+// 导致列宽被内容自动撑开、拖拽基准错乱）。开启 columnResizable 时强制 fixed；
+// 页面通过 $attrs 显式传 table-layout 则尊重之（用户明确覆盖优先）。
+const tableLayout = computed<'fixed' | 'auto' | undefined>(() => {
+  const passthrough = attrs.tableLayout as 'fixed' | 'auto' | undefined
+  if (passthrough) return passthrough
+  return props.columnResizable ? 'fixed' : undefined
 })
 
 // ---- 暴露：清空 / 设置勾选 / 列设置重置 / 列宽重置 / 手柄拖源 ----
