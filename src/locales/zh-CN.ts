@@ -40,6 +40,10 @@ export const messages = {
     selected: '已选 {count} 项',
     total: '共 {total} 条',
     clearSelect: '取消选择',
+    columnSettings: '列设置',
+    columnSettingsHidden: '已隐藏 {count} 列',
+    columnSettingsAll: '全选',
+    columnSettingsReset: '恢复默认',
   },
   crudDemo: {
     title: 'CRUD 模板页',
@@ -74,6 +78,8 @@ export const messages = {
     orgBranch: '分公司',
     startTime: '开始时间',
     activeWindow: '营业时段',
+    rowSortMoved: '已从第 {from} 行移动到第 {to} 行',
+    rowSortTodo: '行序已变,此处接入后端排序接口',
   },
 }
 

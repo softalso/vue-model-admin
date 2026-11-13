@@ -12,6 +12,10 @@
       :page-size="10"
       scroll-y="450"
       bordered
+      show-column-settings
+      :column-settings="{ fixedKeys: ['action'] }"
+      row-sortable
+      @row-sort="onRowSort"
     >
       <!-- 工具栏右侧：新增 -->
       <template #toolbar>
@@ -197,5 +201,15 @@ function onDelete(record: DemoRow) {
 function onBatchDelete(keys: unknown[] | readonly unknown[], clear?: () => void) {
   message.info(`${t('crudDemo.batchDeleteTodo')}: ${keys.length} 项`)
   clear?.()
+}
+
+/**
+ * 行排序完成回调。模板内部只做了「当前页重排 + 抛事件」，
+ * 持久化交页面：真实项目里在此调用后端排序接口；这里仅提示。
+ */
+function onRowSort(result: { fromIndex: number; toIndex: number; sortedRows: unknown[] }) {
+  message.info(
+    `${t('crudDemo.rowSortMoved', { from: result.fromIndex + 1, to: result.toIndex + 1 })}（${t('crudDemo.rowSortTodo')}）`,
+  )
 }
 </script>
