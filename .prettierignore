@@ -3,6 +3,7 @@ dist-ssr
 coverage
 node_modules
 public
+.claude
 *.log
 package-lock.json
 pnpm-lock.yaml
