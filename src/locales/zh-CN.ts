@@ -80,8 +80,6 @@ export const messages = {
     activeWindow: '营业时段',
     rowSortMoved: '已从第 {from} 行移动到第 {to} 行',
     rowSortTodo: '行序已变,此处接入后端排序接口',
-    resetColumnWidths: '重置列宽',
-    resetColumnWidthsDone: '列宽已恢复默认',
   },
 }
 

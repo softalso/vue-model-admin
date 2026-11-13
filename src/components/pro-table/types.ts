@@ -13,9 +13,6 @@ export interface ColumnVisibilityStorage {
   hiddenKeys: string[]
 }
 
-/** 列宽记忆：columnKey -> width */
-export type ColumnWidths = Record<string, number>
-
 /** 行排序结果事件参数 */
 export interface RowSortResult<Row = unknown> {
   /** 源位置（拖动前下标） */
@@ -51,8 +48,6 @@ export interface ProTableExpose<Row = unknown> {
   unselectAll: () => void
   /** 重置列显隐为默认（全部显示） */
   resetColumnSettings: () => void
-  /** 重置列宽为默认（清空拖宽记忆） */
-  resetColumnWidths: () => void
   /** 手柄模式：页面拖动 sort 手柄时调用，记录拖拽源 */
   startRowDrag: (record: Row, event: DragEvent) => void
 }
