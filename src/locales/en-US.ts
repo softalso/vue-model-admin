@@ -42,6 +42,10 @@ export const messages: MessageSchema = {
     selected: 'Selected {count}',
     total: 'Total {total}',
     clearSelect: 'Clear selection',
+    columnSettings: 'Columns',
+    columnSettingsHidden: '{count} hidden',
+    columnSettingsAll: 'Select all',
+    columnSettingsReset: 'Reset',
   },
   crudDemo: {
     title: 'CRUD Template Page',
@@ -76,6 +80,8 @@ export const messages: MessageSchema = {
     orgBranch: 'Branch',
     startTime: 'Start Time',
     activeWindow: 'Active Window',
+    rowSortMoved: 'moved from row {from} to row {to}',
+    rowSortTodo: 'row order changed; wire up the sort API here',
   },
 }
 
