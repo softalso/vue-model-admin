@@ -49,8 +49,8 @@ import { computed, onMounted, ref, useAttrs } from 'vue'
 import ProSearch from '@/components/pro-search/ProSearch.vue'
 import type { ProSearchExpose, SearchField } from '@/components/pro-search/types'
 import ProTable from '@/components/pro-table/ProTable.vue'
-import type { RowSortResult } from '@/components/pro-table/types'
-import { useCrudTable, type CrudRequest } from '@/composables/useCrudTable'
+import type { ProTableExpose, RowSortResult } from '@/components/pro-table/types'
+import { useCrudTable, type CrudRequest, type UseCrudTableReturn } from '@/composables/useCrudTable'
 
 /**
  * 整页 CRUD 模板切片。
@@ -75,6 +75,20 @@ const tableAttrs = computed<Record<string, unknown>>(() => ({ ...attrs }))
 /** antd 内部行类型：由 dataSource 推导（等价 AnyObject = Record<string, any>），
  *  可容纳任意结构化对象，避免手写 any */
 type Row = NonNullable<NonNullable<TableProps['dataSource']>[number]>
+
+/** 对外暴露的方法（供页面通过 ref 访问内部 crud / 表格能力） */
+export interface ProCrudPageExpose {
+  /** 完整的 useCrudTable 数据流 */
+  crud: UseCrudTableReturn<Row>
+  /** 重新加载当前页 */
+  refresh: () => Promise<void>
+  /** 搜索区实例 */
+  searchRef: Ref<ProSearchExpose | undefined>
+  /** 内部 ProTable 实例（含列设置/行排序能力） */
+  tableRef: Ref<ProTableExpose<Row> | undefined>
+  /** 清空勾选 */
+  clearSelection: () => void
+}
 
 const props = withDefaults(
   defineProps<{
@@ -145,7 +159,7 @@ const crud = useCrudTable<Row>({
 })
 
 const searchRef = ref<ProSearchExpose>()
-const tableRef = ref<{ clearSelection: () => void }>()
+const tableRef = ref<ProTableExpose<Row>>()
 
 // 注意：props.pageSize / props.pageSizeOptions 仅作为初始配置喂给 useCrudTable；
 // 运行期状态一律取自 crud，故此处重命名避免与 props 冲突。
@@ -210,7 +224,7 @@ onMounted(() => {
 })
 
 // ---- 对外暴露 ----
-defineExpose({
+defineExpose<ProCrudPageExpose>({
   crud,
   refresh,
   searchRef,

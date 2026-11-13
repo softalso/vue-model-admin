@@ -4,6 +4,7 @@
     <p class="mb-6 text-ant-text-secondary">{{ t('crudDemo.desc') }}</p>
 
     <ProCrudPage
+      ref="crudRef"
       :fields="searchFields"
       :columns="columns"
       :request="fetchRows"
@@ -13,8 +14,9 @@
       scroll-y="450"
       bordered
       show-column-settings
-      :column-settings="{ fixedKeys: ['action'] }"
+      :column-settings="{ fixedKeys: ['sort', 'action'] }"
       row-sortable
+      row-sort-by-handle
       @row-sort="onRowSort"
     >
       <!-- 工具栏右侧：新增 -->
@@ -29,9 +31,14 @@
         </a-button>
       </template>
 
-      <!-- 单元格自定义渲染：标签 / 操作 -->
+      <!-- 单元格自定义渲染：排序手柄 / 标签 / 操作 -->
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'status'">
+        <template v-if="column.key === 'sort'">
+          <span class="drag-handle" draggable="true" @dragstart="onHandleDragStart(record, $event)">
+            ::
+          </span>
+        </template>
+        <template v-else-if="column.key === 'status'">
           <a-tag :color="rowStatus(record as DemoRow) === 'active' ? 'green' : 'default'">
             {{
               rowStatus(record as DemoRow) === 'active'
@@ -60,12 +67,14 @@
 import type { TableColumnsType } from 'antdv-next'
 
 import { useApp } from '@/composables/app'
+import type { ProCrudPageExpose } from '@/components/pro-crud/ProCrudPage.vue'
 import type { SearchField } from '@/components/pro-search/types'
 import ProCrudPage from '@/components/pro-crud/ProCrudPage.vue'
 import type { PageQuery } from '@/composables/useCrudTable'
 
 const { t } = useI18n()
 const { message } = useApp()
+const crudRef = ref<ProCrudPageExpose>()
 
 interface DemoRow {
   id: string
@@ -175,6 +184,8 @@ const searchFields: SearchField[] = [
 // 说明：columns 使用宽类型（AnyObject），与 antd 官方示例一致——列 render/插槽的行类型
 // 由渲染期收窄提供，避免把业务行泛型穿透进表格导致的逆变类型冲突。
 const columns: TableColumnsType = [
+  // 手柄列：width 仅作占位，special 渲染在 bodyCell（fixedKeys 需包含该 key 防误藏）
+  { key: 'sort', width: 48 },
   { title: t('crudDemo.name'), dataIndex: 'name', key: 'name', width: 220 },
   { title: t('crudDemo.type'), dataIndex: 'type', key: 'type', width: 120 },
   { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 120 },
@@ -203,6 +214,11 @@ function onBatchDelete(keys: unknown[] | readonly unknown[], clear?: () => void)
   clear?.()
 }
 
+/** 拖动手柄：把源行交给内部 ProTable 的 startRowDrag 记录 */
+function onHandleDragStart(record: Record<string, unknown>, event: DragEvent) {
+  crudRef.value?.tableRef?.value?.startRowDrag(record, event)
+}
+
 /**
  * 行排序完成回调。模板内部只做了「当前页重排 + 抛事件」，
  * 持久化交页面：真实项目里在此调用后端排序接口；这里仅提示。
@@ -213,3 +229,13 @@ function onRowSort(result: { fromIndex: number; toIndex: number; sortedRows: unk
   )
 }
 </script>
+
+<style scoped>
+.drag-handle {
+  cursor: grab;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+</style>
