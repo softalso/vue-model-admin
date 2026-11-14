@@ -6,7 +6,7 @@
         <div class="flex items-center gap-4">
           <a-menu mode="horizontal" :selected-keys="[route.path]" class="w-auto !bg-transparent">
             <template v-for="item in menuItems" :key="item.key">
-              <a-submenu v-if="item.children" :key="item.key">
+              <a-submenu v-if="item.children">
                 <template #title>{{ item.label }}</template>
                 <a-menu-item
                   v-for="child in item.children"
@@ -16,7 +16,7 @@
                   {{ child.label }}
                 </a-menu-item>
               </a-submenu>
-              <a-menu-item v-else :key="item.key" @click="router.push(item.key)">
+              <a-menu-item v-else @click="router.push(item.key)">
                 {{ item.label }}
               </a-menu-item>
             </template>
