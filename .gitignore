@@ -31,3 +31,6 @@ dist-ssr
 .env
 .env.local
 .env.*.local
+
+# Claude Code 临时 worktree（隔离会话的检查副本，不入版本库）
+.claude/worktrees/
