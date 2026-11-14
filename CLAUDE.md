@@ -14,6 +14,10 @@ CLI 兜底指南与项目本地 agent 指令见已安装的技能 `.\.claude\ski
 
 <!-- antdv-next-cli setup end -->
 
+## 本地访问
+
+在访问本地服务时请使用Bash 工具，因为claude受 WebFetch 的 SSRF 防护限制
+
 ## 全局规则
 
 - 除非用户明确指定，所有输出一律使用中文。
