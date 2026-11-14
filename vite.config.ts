@@ -6,6 +6,8 @@ import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import { defineConfig, type Plugin } from 'vite'
 
+import { mockServerPlugin } from './mock/mockServerPlugin.ts'
+
 /**
  * 仅对 Edge 浏览器剥离 dev server 返回 JS 内联 sourcemap 尾注释。
  *
@@ -60,6 +62,7 @@ export default defineConfig({
       resolvers: [AntdvNextResolver()],
     }),
     stripSourcemapForEdge(),
+    mockServerPlugin(),
     vue(),
     tailwindcss(),
   ],

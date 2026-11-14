@@ -61,7 +61,7 @@
 ### 表格三件套（ProTable 内置）
 
 - **列显隐记忆**：工具栏「☰ 列设置」下拉 → checkbox 勾选，localStorage 存**隐藏集**（新增列默认显示），防抖落盘。记忆 key 默认 `pro-crud:column:{routeName}`，同页多表/路由名取不到时需传 `storageKey` 区分；`fixedKeys` 声明的列（如「操作」列）不可隐藏；面板带全选/半选与「恢复默认」。
-- **行拖拽排序**：`rowSortable` 开启整行拖；`rowSortByHandle` 开启手柄拖（页面自渲染 sort 列手柄 + `ref.tableRef.startRowDrag(record, $event)`）。基于原生 HTML5 DnD，零依赖。重排即时生效并触发 `rowSort` 事件（`{ fromIndex, toIndex, sortedRows }`），持久化交页面（调后端排序接口），模板不落库。
+- **行拖拽排序**：`rowSortable` 开启整行拖；`rowSortByHandle` 开启手柄拖（页面自渲染 sort 列手柄 + `ref.tableRef.startRowDrag(record, $event)`）。基于原生 HTML5 DnD，零依赖。重排即时生效并触发 `rowSort` 事件（`{ fromIndex, toIndex, sortedRows }`）；是否持久化由页面决定——当前**模型页为纯本地重排**（不调后端、刷新后回到列表原始顺序），组件自身不落库。
 - **列宽拖拽**：`columnResizable` 为未声明 `resizable` 的列批量注入拖宽能力（antdv 原生代理线），列自身 `resizable: false` 等声明优先。
 
 > 更细的 `ProSearch` 字段定义 / `ProTable` props/事件/expose 见 `src/components/pro-search/types.ts`、`src/components/pro-table/types.ts`、`src/composables/useCrudTable.ts`（均有 JSDoc），以代码为准。
@@ -73,24 +73,32 @@
 - **`buildParams`**：整体接管「查询条件 + 分页参数」拼接，可覆盖平铺 / 嵌套 / 页码基数等任何差异。
 - **`parseResponse`**：默认白名单智能探测回包行组（`res` 本身 / `data` / `rows` / `list`）与总数（`limit` / `total` / `count`），严格按顺序取第一个类型正确的候选，绝不猜字段；包壳等特殊结构写自定义解析器。
 
-### 演示页
+### 数据模型（8 张表）
 
-`/demo/crud`（`src/views/CrudDemoView.vue`）用**四份不同形态的 mock 后端**演示适配器零改动接入：
+每张业务表一个独立页面（`/models/<key>`，顶部导航「数据表」子菜单），由**模型引擎** `src/components/model-crud/ModelCrudPage.vue` 按字段字典渲染「列 / 搜索区 / 新增编辑表单 / 单元格展示」：
 
-| mock 数据源 | 出参分页形状                    | 回包形状                                      | 适配方式                    |
-| ----------- | ------------------------------- | --------------------------------------------- | --------------------------- |
-| `users`     | `page: { pageIndex, pageSize }` | `{ data, limit }`                             | 默认契约                    |
-| `orders`    | `pageNum` / `pageSize` 平铺     | `{ rows, total }`                             | buildParams + 白名单探测    |
-| `products`  | `page: { number, size }` 嵌套   | `{ list, count }`                             | buildParams + 白名单探测    |
-| `contacts`  | `pageNum` / `pageSize` 平铺     | `{ code, result: { records, totalRecords } }` | buildParams + parseResponse |
+- **字段字典**（`src/models/*.ts`）：`FieldDef` 描述 prop/label/kind/options/宽度/默认显隐；`FieldKind` 已覆盖 文本 / 长文本 / 数字 / 金额 / 百分比 / 枚举 / 状态 / 标签集合 / 布尔 / 日期 / 日期时间 / 头像 / 图片 / 嵌套 JSON 等多种类型
+- **单点映射**（`src/models/fields.ts`）：kind → 表格渲染 | 搜索控件 | 编辑控件，想加新类型只扩这里
+- 增删改 / 批量删除真实调用接口并落盘 `mock/data/<key>.json`；行拖拽排序在表格内本地重排（不与后端对接）
 
-mock 层在 `src/mock/`（`users.ts` / `orders.ts` / `products.ts` / `contacts.ts` + `common.ts`），仅模拟「网络延迟 + 分页取当前页」，真实项目由后端承担。
+| 模型     | 页面路径           | 字段亮点                                        |
+| -------- | ------------------ | ----------------------------------------------- |
+| users    | `/models/users`    | 头像 / 余额 / 标签 / 布尔 VIP / 生日            |
+| orders   | `/models/orders`   | 金额+折扣率 / 嵌套收货人 / 商品明细数组         |
+| products | `/models/products` | 价格成本 / 上下架 / 图片 / 规格(嵌套) / 库存    |
+| contacts | `/models/contacts` | 等级枚举 / 合作布尔 / 拜访统计                  |
+| articles | `/models/articles` | 长文本正文 / 封面图 / 浏览量 / 置顶             |
+| invoices | `/models/invoices` | 金额+税率 / 税号 / 开票日期                     |
+| tasks    | `/models/tasks`    | 进度% / 起止日期 / 优先级 / 里程碑 / 变更(嵌套) |
+| logs     | `/models/logs`     | 只读表 / 耗时数字 / 嵌套终端信息                |
+
+数据链路：前端 `src/api/`（axios 实例 + 模型统一 CRUD `createModelApi`）请求 `/api/*` → vite dev server 的 mock 中间件（`mock/`：`db.ts` 读写 `mock/data/*.json`、`routes.ts` 过滤/分页/排序、`seed.ts` 种子）→ `JsonDb` 落盘。**刷新不丢数据、手改 json 即改库**；后端支持服务端过滤（单值精确 / 标签集合任意命中 / 日期与数字范围）与排序（`sortTag` / `sortDir`）。
 
 ## 快速开始
 
 ```bash
 npm install          # 安装依赖
-npm run dev          # 开发服务器（默认 http://localhost:5173），访问 /demo/crud 查看 CRUD 模板演示
+npm run dev          # 开发服务器（默认 http://localhost:5173），顶部导航「数据表」进入各模型页
 ```
 
 ## 命令

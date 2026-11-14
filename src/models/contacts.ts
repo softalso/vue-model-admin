@@ -1,0 +1,59 @@
+/**
+ * 客户联系模型：覆盖 头像/枚举等级/布尔/日期时间/多文本/长文本。
+ */
+import { createModelApi } from '@/api/model'
+import {
+  avatarField,
+  boolField,
+  createdAtField,
+  genderField,
+  idField,
+  statusField,
+  textField,
+} from './common'
+import type { ModelDef, RowFromFields } from './types'
+
+export const contactsFields = [
+  idField(),
+  textField('name', '姓名', { required: true }),
+  avatarField('头像', true),
+  genderField(),
+  textField('company', '公司', { required: true }),
+  textField('title', '职位', { width: 100 }),
+  textField('phone', '电话', { required: true }),
+  textField('email', '邮箱'),
+  textField('wechat', '微信'),
+  textField('region', '区域', {
+    kind: 'select',
+    width: 90,
+    options: ['华东', '华南', '华北', '西南', '西北'].map((r) => ({ label: r, value: r })),
+  }),
+  textField('level', '客户等级', {
+    kind: 'select',
+    width: 100,
+    options: [
+      { label: '普通', value: 'common' },
+      { label: '重点', value: 'important', color: 'orange' },
+      { label: '核心', value: 'core', color: 'red' },
+    ],
+  }),
+  statusField('状态'),
+  boolField('hasCooperation', '已合作'),
+  textField('visitCount', '拜访次数', { kind: 'number', hidden: true }),
+  textField('lastContactAt', '最近跟进', { kind: 'datetime', hidden: true }),
+  textField('note', '跟进备注', { kind: 'longtext', hidden: true, rows: 4 }),
+  createdAtField(),
+] as const
+
+export type ContactRow = RowFromFields<typeof contactsFields>
+
+export const contactsModel = {
+  key: 'contacts',
+  title: '客户管理',
+  desc: '客户域字段：头像、等级枚举、合作状态、拜访统计与跟进记录。',
+  rowKey: 'id',
+  fields: [...contactsFields],
+  sortable: true,
+} satisfies ModelDef
+
+export const contactsApi = createModelApi<ContactRow>('/contacts')

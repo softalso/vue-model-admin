@@ -1,0 +1,377 @@
+/**
+ * mock server 路由层：把 /api/<entity> HTTP 请求分发到 seeds 的 JsonDb。
+ *
+ * 统一契约（与前端 src/api/http.ts 拦截器约定对齐）：
+ * - GET    /api/users?name=张&status=active&pageIndex=1&pageSize=10&sortTag=id&sortDir=desc
+ *   → { code, rows, total }（过滤支持：单值精确 / tag 数组任意命中 / 日期或数字范围）
+ * - POST   /api/users      body=业务字段（不含 id）→ { code, data: 新行 }
+ * - PUT    /api/users/:id  body=部分字段 → { code, data: 合并后行 }
+ * - DELETE /api/users/:id  → { code }
+ * - DELETE /api/users?ids=1,2,3 → { code, deleted }
+ *
+ * 业务码约定：code=0 成功；HTTP 4xx/5xx 附带 message 供前端归一化提示。
+ */
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { fileURLToPath } from 'node:url'
+
+import { JsonDb, NotFoundError, openTable } from './db.ts'
+import type { ApiResponse } from './types.ts'
+import {
+  seedArticles,
+  seedContacts,
+  seedInvoices,
+  seedLogs,
+  seedOrders,
+  seedProducts,
+  seedTasks,
+  seedUsers,
+} from './seed.ts'
+
+/** 业务行最小区分：只需 id（行字段由各实体种子 + 请求 payload 保证） */
+type Row = { id: number }
+
+const DATA_DIR = fileURLToPath(new URL('./data/', import.meta.url))
+
+/** 表名 → 数据库实例（行只要求 id，字段由种子保证） */
+const TABLES = {
+  users: openTable(DATA_DIR, 'users', seedUsers),
+  orders: openTable(DATA_DIR, 'orders', seedOrders),
+  products: openTable(DATA_DIR, 'products', seedProducts),
+  contacts: openTable(DATA_DIR, 'contacts', seedContacts),
+  articles: openTable(DATA_DIR, 'articles', seedArticles),
+  invoices: openTable(DATA_DIR, 'invoices', seedInvoices),
+  tasks: openTable(DATA_DIR, 'tasks', seedTasks),
+  logs: openTable(DATA_DIR, 'logs', seedLogs),
+} as const
+
+/**
+ * 参与查询过滤的字段白名单（其余任意 query 键忽略）。
+ * 语义统一：单值精确匹配；数组值（多选/区间）按字段实际类型处理——
+ * 数组字段 = 任意命中，字符串/数字字段 = 范围（详见 matchesField）。
+ * 白名单应与前端模型 schema 的可搜索字段对齐（含金额/数字/日期/布尔）。
+ */
+const SEARCHABLE: Record<keyof typeof TABLES, readonly string[]> = {
+  users: [
+    'username',
+    'name',
+    'gender',
+    'dept',
+    'role',
+    'status',
+    'isVip',
+    'tags',
+    'birthDate',
+    'balance',
+    'score',
+  ],
+  orders: [
+    'orderNo',
+    'merchant',
+    'payMethod',
+    'status',
+    'priority',
+    'tags',
+    'paidAt',
+    'amount',
+    'payAmount',
+    'discount',
+    'rating',
+  ],
+  products: [
+    'name',
+    'category',
+    'brand',
+    'status',
+    'tags',
+    'price',
+    'cost',
+    'stock',
+    'rating',
+    'weight',
+    'publishedAt',
+  ],
+  contacts: [
+    'name',
+    'company',
+    'region',
+    'level',
+    'status',
+    'hasCooperation',
+    'lastContactAt',
+    'visitCount',
+  ],
+  articles: [
+    'title',
+    'author',
+    'category',
+    'status',
+    'tags',
+    'viewCount',
+    'likeCount',
+    'publishedAt',
+  ],
+  invoices: ['invoiceNo', 'type', 'company', 'buyer', 'status', 'amount', 'issueDate'],
+  tasks: [
+    'title',
+    'owner',
+    'project',
+    'priority',
+    'status',
+    'labels',
+    'isMilestone',
+    'progress',
+    'startDate',
+    'dueDate',
+  ],
+  logs: ['operator', 'action', 'module', 'success', 'targetId', 'occurredAt'],
+}
+
+/** 只读表：logs 仅查询/详情，不提供增删改与排序持久化 */
+const READONLY_TABLES: readonly TableKey[] = ['logs']
+
+/** 新增时服务端补全的默认字段（模拟数据库 default 值，缺失字段由 payload 覆盖） */
+const SERVER_DEFAULTS: Record<keyof typeof TABLES, Partial<Row> & Record<string, unknown>> = {
+  users: { status: 'active', createdAt: today() },
+  orders: { status: 'pending', createdAt: today() },
+  products: { status: 'on', createdAt: today() },
+  contacts: { status: 'active', createdAt: today() },
+  articles: { status: 'draft', createdAt: today() },
+  invoices: { status: 'pending', createdAt: today() },
+  tasks: { status: 'todo', progress: 0, createdAt: today() },
+  logs: {},
+}
+
+/** 今天的日期 YYYY-MM-DD（本地时区，贴近真实入库时间） */
+function today(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+type TableKey = keyof typeof TABLES
+
+/** 带 HTTP 状态的业务错误：code 与 status 同义（演示后端无需细分级联码） */
+class HttpError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+function send(res: ServerResponse, status: number, body: ApiResponse): void {
+  res.statusCode = status
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.end(JSON.stringify(body))
+}
+
+/** 读取 JSON 请求体（POST/PUT 用），无 body 视为空对象 */
+function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = []
+    req.on('data', (chunk: Buffer) => chunks.push(chunk))
+    req.on('end', () => {
+      const raw = Buffer.concat(chunks).toString('utf8').trim()
+      if (!raw) return resolve({})
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        resolve(parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {})
+      } catch {
+        reject(new HttpError(400, '请求体不是合法 JSON'))
+      }
+    })
+    req.on('error', reject)
+  })
+}
+
+/** 把一次处理包在错误翻译中：业务错误转对应 status 响应，未知错误上抛给插件 500/next */
+async function run(res: ServerResponse, task: () => Promise<void>): Promise<void> {
+  try {
+    await task()
+  } catch (err) {
+    if (err instanceof NotFoundError) {
+      send(res, 404, { code: 404, message: err.message })
+    } else if (err instanceof HttpError && err.status < 500) {
+      send(res, err.status, { code: err.status, message: err.message })
+    } else {
+      throw err
+    }
+  }
+}
+
+/**
+ * 单字段过滤：对 row[field] 应用 query 里的一个或多个候选值。
+ * - 无值 → 通过
+ * - 字段是布尔 → 与候选值等值
+ * - 字段是数组（tag 多选）→ 候选值任意命中
+ * - 候选值有两个且字段可比较 → 范围 [start, end]
+ * - 其余 → 单值精确
+ */
+function matchesField(row: Row, field: string, candidates: string[]): boolean {
+  const clean = candidates.filter((v) => v !== '')
+  if (clean.length === 0) return true
+  const actual = (row as Record<string, unknown>)[field]
+
+  if (typeof actual === 'boolean') {
+    return clean.some((v) => (v === 'true') === actual)
+  }
+  if (Array.isArray(actual)) {
+    return clean.some((v) => actual.some((item) => String(item) === v))
+  }
+  if (clean.length === 2) {
+    const [start, end] = clean
+    if (typeof actual === 'number') {
+      const [s, e] = [Number(start), Number(end)]
+      if (Number.isFinite(s) && Number.isFinite(e)) return actual >= s && actual <= e
+    } else {
+      const str = String(actual)
+      // ISO 日期/日期时间（YYYY-MM-DD[ HH:mm:ss]）：字符串字典序即时间序，可直接比较
+      if (str >= start && str <= end) return true
+    }
+  }
+  return String(actual) === clean[0]
+}
+
+/** 白名单过滤：遍历参与字段，全部满足才算命中 */
+function applyFilters(rows: Row[], params: URLSearchParams, fields: readonly string[]): Row[] {
+  return rows.filter((row) =>
+    fields.every((field) => matchesField(row, field, params.getAll(field))),
+  )
+}
+
+/** 服务端排序：支持 sortTag（字段名）+ sortDir（asc/desc）；按数字或字符串比较 */
+function applySort(rows: Row[], params: URLSearchParams): Row[] {
+  const field = params.get('sortTag')
+  if (!field) return rows
+  const dir = (params.get('sortDir') ?? 'asc').toLowerCase() === 'desc' ? -1 : 1
+  return [...rows].sort((a, b) => {
+    const x = (a as Record<string, unknown>)[field]
+    const y = (b as Record<string, unknown>)[field]
+    const xn = Number(x)
+    const yn = Number(y)
+    const diff =
+      x !== null && y !== null && Number.isFinite(xn) && Number.isFinite(yn)
+        ? xn - yn
+        : String(x).localeCompare(String(y))
+    return diff * dir
+  })
+}
+
+/** GET 列表：平铺分页参数 pageIndex/pageSize（默认 1/20，上限 200 防误传拉满全表） */
+async function handleList(
+  req: IncomingMessage,
+  res: ServerResponse,
+  table: JsonDb<Row>,
+  searchable: readonly string[],
+): Promise<void> {
+  const params = new URL(req.url ?? '/', 'http://localhost').searchParams
+  const pageIndex = Math.max(1, Number(params.get('pageIndex')) || 1)
+  const pageSizeRaw = Number(params.get('pageSize')) || 20
+  const pageSize = Math.min(Math.max(1, pageSizeRaw), 200)
+
+  const filtered = applySort(applyFilters(await table.list(), params, searchable), params)
+  const start = (pageIndex - 1) * pageSize
+  send(res, 200, {
+    code: 0,
+    message: 'ok',
+    rows: filtered.slice(start, start + pageSize),
+    total: filtered.length,
+  })
+}
+
+/** POST 新增：服务端默认值 + body 业务字段 + 分配自增 id；只读表 405 */
+async function handleCreate(
+  req: IncomingMessage,
+  res: ServerResponse,
+  table: JsonDb<Row>,
+  defaults: Partial<Row> & Record<string, unknown>,
+): Promise<void> {
+  const payload = await readBody(req)
+  const row = await table.create({ ...defaults, ...payload })
+  send(res, 201, { code: 0, message: 'ok', data: row })
+}
+
+/** PUT /:id 更新：patch 合并，行不存在返回 404 */
+async function handleUpdate(
+  req: IncomingMessage,
+  res: ServerResponse,
+  table: JsonDb<Row>,
+  id: number,
+): Promise<void> {
+  const patch = await readBody(req)
+  const row = await table.update(id, patch)
+  send(res, 200, { code: 0, message: 'ok', data: row })
+}
+
+/** DELETE /:id 单删 */
+async function handleRemove(res: ServerResponse, table: JsonDb<Row>, id: number): Promise<void> {
+  await table.remove(id)
+  send(res, 200, { code: 0, message: 'ok' })
+}
+
+/** DELETE ?ids=1,2,3 批删（空 ids 报 400） */
+async function handleBatchRemove(
+  req: IncomingMessage,
+  res: ServerResponse,
+  table: JsonDb<Row>,
+): Promise<void> {
+  const params = new URL(req.url ?? '/', 'http://localhost').searchParams
+  const ids = (params.get('ids') ?? '')
+    .split(',')
+    .map((s) => Number(s))
+    .filter((n) => Number.isFinite(n) && n > 0)
+  if (ids.length === 0) throw new HttpError(400, '缺少有效的 ids 参数')
+  const deleted = await table.removeMany(ids)
+  send(res, 200, { code: 0, message: 'ok', data: { deleted } })
+}
+
+/** 只读表拦截：写操作一律 405（logs 提供查询已够），读操作放行 */
+function isReadonlyForbidden(method: string, readonlyTable: boolean): boolean {
+  return readonlyTable && method !== 'GET'
+}
+
+/**
+ * 插件入口：把 /api 前缀请求分发到各表。返回 true 表示已消费（含错误响应），
+ * 返回 false 表示不属于 mock 路由（交给下个中间件）。
+ */
+export async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? '/', 'http://localhost')
+  const segments = url.pathname.split('/').filter(Boolean)
+  if (segments[0] !== 'api' || segments.length < 2) return false
+
+  const key = segments[1] as TableKey
+  if (!(key in TABLES)) {
+    send(res, 404, { code: 404, message: `未知资源：${segments[1]}` })
+    return true
+  }
+
+  const table = TABLES[key] as unknown as JsonDb<Row>
+  const searchable = SEARCHABLE[key]
+  const readonly = READONLY_TABLES.includes(key)
+  const method = (req.method ?? 'GET').toUpperCase()
+  const sub = segments[2]
+
+  if (isReadonlyForbidden(method, readonly)) {
+    send(res, 405, { code: 405, message: `${method} 不允许（只读表）` })
+    return true
+  }
+
+  await run(res, async () => {
+    if (sub == null) {
+      // 集合级：list / create / batchDelete
+      if (method === 'GET') return handleList(req, res, table, searchable)
+      if (method === 'POST') return handleCreate(req, res, table, SERVER_DEFAULTS[key])
+      if (method === 'DELETE') return handleBatchRemove(req, res, table)
+      throw new HttpError(405, `不支持的方法：${method}`)
+    }
+    if (!/^\d+$/.test(sub)) {
+      throw new HttpError(404, `未知子路径：${sub}`)
+    }
+    const id = Number(sub)
+    if (method === 'PUT') return handleUpdate(req, res, table, id)
+    if (method === 'DELETE') return handleRemove(res, table, id)
+    throw new HttpError(405, `不支持的方法：${method}`)
+  })
+
+  return true
+}

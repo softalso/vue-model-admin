@@ -5,9 +5,21 @@
         <span class="text-ant-text text-base font-bold">vue3-ts-starter</span>
         <div class="flex items-center gap-4">
           <a-menu mode="horizontal" :selected-keys="[route.path]" class="w-auto !bg-transparent">
-            <a-menu-item v-for="item in menuItems" :key="item.key" @click="router.push(item.key)">
-              {{ item.label }}
-            </a-menu-item>
+            <template v-for="item in menuItems" :key="item.key">
+              <a-submenu v-if="item.children" :key="item.key">
+                <template #title>{{ item.label }}</template>
+                <a-menu-item
+                  v-for="child in item.children"
+                  :key="child.key"
+                  @click="router.push(child.key)"
+                >
+                  {{ child.label }}
+                </a-menu-item>
+              </a-submenu>
+              <a-menu-item v-else :key="item.key" @click="router.push(item.key)">
+                {{ item.label }}
+              </a-menu-item>
+            </template>
           </a-menu>
           <a-segmented
             v-model:value="darkMode"
@@ -38,10 +50,9 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import BaseConfig from '@/components/config/base.vue'
 import { useDarkMode } from '@/composables/theme'
 import { useAppStore, type AppLocale } from '@/stores/app'
+import { MODEL_BUNDLES, MODEL_KEYS } from '@/models'
 
 import { useI18n } from 'vue-i18n'
-
-import { computed } from 'vue'
 
 const appStore = useAppStore()
 const { locale } = storeToRefs(appStore)
@@ -52,10 +63,25 @@ const route = useRoute()
 const router = useRouter()
 const { darkMode } = useDarkMode()
 
-const menuItems = computed(() => [
+/** 菜单节点：有 children 渲染为横向子菜单 */
+interface MenuNode {
+  key: string
+  label: string
+  children?: { key: string; label: string }[]
+}
+
+/** 数据表导航：依次列出模型注册表中的 8 张表 */
+const modelNavItems = computed(() =>
+  MODEL_KEYS.map((key) => ({
+    key: `/models/${key}`,
+    label: MODEL_BUNDLES[key].model.title,
+  })),
+)
+
+const menuItems = computed<MenuNode[]>(() => [
   { key: '/', label: t('nav.home') },
   { key: '/about', label: t('nav.about') },
-  { key: '/demo/crud', label: t('nav.crudDemo') },
+  { key: '/models', label: t('nav.models'), children: modelNavItems.value },
 ])
 
 const localeOptions = [
