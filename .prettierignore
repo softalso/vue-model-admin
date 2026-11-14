@@ -8,3 +8,6 @@ public
 package-lock.json
 pnpm-lock.yaml
 yarn.lock
+# unplugin 自动生成的类型声明：提交前不经 prettier 重排，
+# 避免与生成器自身的单行/多行输出互串导致反复 dirty
+types/*.d.ts

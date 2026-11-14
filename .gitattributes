@@ -1,0 +1,5 @@
+# 统一换行符：仓库内一律 LF，杜绝 Windows CRLF 与生成器 LF 反复互转导致的 dirty churn
+* text=auto eol=lf
+
+# unplugin 生成物：强制 LF 落盘，与自动生成输出保持一致
+types/*.d.ts text eol=lf
