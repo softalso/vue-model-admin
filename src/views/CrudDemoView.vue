@@ -157,8 +157,26 @@ const mockSources: MockDataSource[] = [
     columns: makeColumns(
       { title: t('crudDemo.name'), dataIndex: 'name', key: 'name' },
       { title: t('crudDemo.dept'), dataIndex: 'dept', key: 'dept', width: 120 },
-      { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 110 },
-      { title: t('crudDemo.createdAt'), dataIndex: 'createdAt', key: 'createdAt', width: 140 },
+      {
+        // 本地筛选：filters + onFilter，仅对当前页数据过滤，不通知后端
+        title: t('crudDemo.status'),
+        dataIndex: 'status',
+        key: 'status',
+        width: 110,
+        filters: [
+          { text: t('crudDemo.active'), value: 'active' },
+          { text: t('crudDemo.inactive'), value: 'inactive' },
+        ],
+        onFilter: (value, record) => record.status === value,
+      },
+      {
+        // 本地排序：对当前页 10 条数据排序（服务端分页下的本地排序，翻页后作用于新页数据）
+        title: t('crudDemo.createdAt'),
+        dataIndex: 'createdAt',
+        key: 'createdAt',
+        width: 140,
+        sorter: (a, b) => String(a.createdAt).localeCompare(String(b.createdAt)),
+      },
     ),
     // knorr 默认契约：page 内嵌 + data/limit
     request: (p) => queryUsers(p),
@@ -183,8 +201,26 @@ const mockSources: MockDataSource[] = [
     columns: makeColumns(
       { title: t('crudDemo.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
       { title: t('crudDemo.merchant'), dataIndex: 'merchant', key: 'merchant', width: 130 },
-      { title: t('crudDemo.amount'), dataIndex: 'amount', key: 'amount', width: 110 },
-      { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 110 },
+      {
+        // 本地排序（数值比较）
+        title: t('crudDemo.amount'),
+        dataIndex: 'amount',
+        key: 'amount',
+        width: 110,
+        sorter: (a, b) => Number(a.amount) - Number(b.amount),
+      },
+      {
+        // 本地筛选：对当前页数据过滤
+        title: t('crudDemo.status'),
+        dataIndex: 'status',
+        key: 'status',
+        width: 110,
+        filters: [
+          { text: t('crudDemo.active'), value: 'active' },
+          { text: t('crudDemo.inactive'), value: 'inactive' },
+        ],
+        onFilter: (value, record) => record.status === value,
+      },
       { title: t('crudDemo.createdAt'), dataIndex: 'createdAt', key: 'createdAt', width: 140 },
     ),
     // 平铺分页 pageNum/pageSize + rows/total（白名单自动识别）
