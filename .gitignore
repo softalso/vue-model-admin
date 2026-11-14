@@ -34,7 +34,3 @@ dist-ssr
 
 # Claude Code 临时 worktree（隔离会话的检查副本，不入版本库）
 .claude/worktrees/
-
-# unplugin 自动生成的类型声明（本地 dev/build 触发生成，不入版本库）
-types/auto-imports.d.ts
-types/components.d.ts
