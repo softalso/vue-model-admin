@@ -17,7 +17,6 @@
 | UI 组件库   | antdv-next（Ant Design Vue3，CSS-in-JS，`a-` 前缀）     | `src/App.vue` / `src/main.ts`              |
 | Tailwind 桥 | @antdv-next/tailwind（antd 主题变量 → Tailwind 工具类） | `src/style.css` 的 `compat.css` 导入       |
 | 原子化样式  | Tailwind CSS 4（Vite 插件，无 PostCSS 依赖）            | `src/style.css` 头部 `@import`             |
-| 样式后处理  | PostCSS + Autoprefixer（browserslist 统一声明）         | `postcss.config.js`                        |
 | 编辑器      | EditorConfig + VSCode 推荐扩展/保存时自动修复           | `.editorconfig` / `.vscode/`               |
 | Git 提交    | Husky + Commitlint（Conventional Commits）+ lint-staged | `.husky/` / `commitlint.config.js`         |
 
@@ -151,5 +150,5 @@ fix(style): 修正按钮在移动端的对齐
   ~2.2MB（gzip 595KB）降到 ~500KB 级分包（gzip ~167KB）。选中的组件已记录在
   `src/components.d.ts`（生成文件，随构建刷新）。新增 antd 组件无需手动
   import，直接写 `<a-xxx>` 即可。
-- Tailwind 4 由 `@tailwindcss/vite` 插件直接处理（本身基于 Lightning CSS），
-  `postcss.config.js`（autoprefixer）只作用于普通 CSS，二者互不干扰。
+- Tailwind 4 由 `@tailwindcss/vite` 插件直接处理（基于 Lightning CSS，自带
+  厂商前缀，无需 PostCSS / Autoprefixer 配置）。

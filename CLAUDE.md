@@ -52,17 +52,7 @@ CLI 兜底指南与项目本地 agent 指令见已安装的技能 `.\.claude\ski
 
 - 代码格式交给 ESLint + Prettier（husky 提交前自动跑），不在写码时手工排版
 - 提交信息遵循 Conventional Commits（commitlint 已强制），subject 不要以大写开头
-- 提交前保证 `npm run type-check`（vue-tsc）通过
 - **大部分情况下写完代码/功能后不要直接 git 提交**（不主动执行 `git add` / `git commit` / `git push`），除非用户明确指定提交；演示完改动后可主动展示 `git status` / `git diff` 供用户自行决定
-
-### CRUD 模板体系（pro-*）
-
-- `ProCrudPage` / `ProSearch` / `ProTable` / `useCrudTable` 组成整页模板切片，页面接入只需提供三样：`fields`（查询字段规则）、`columns`（列定义）、`request`（请求函数）；未声明属性经 `$attrs` 透传到 `a-table`。
-- **换后端零改动**：出参拼接与回包解析在页面配 `buildParams` / `parseResponse`，模板组件内部不改。默认契约 `{ ...查询条件, page: { pageIndex, pageSize } }` → `{ data, limit }`；默认回包白名单探测 `data` / `rows` / `list` + `limit` / `total` / `count`。
-- 新增模板功能放**底层组件**（ProTable 的列操作、useCrudTable 的数据流），ProCrudPage 靠透传覆盖，别在页面层叠模板逻辑。
-- 列显隐记忆 key 默认 `pro-crud:column:{routeName}`；同页多表或路由名取不到时页面必须传 `columnVisibilitySettings.storageKey` 区分。
-- 行排序属**业务动作**：ProTable 只负责重排展示 + 抛 `rowSort` 事件，持久化（调后端排序接口）由页面在事件回调里决定，不在模板层落库。
-- 演示与 mock 走 `src/views/CrudDemoView.vue` + `src/mock/`（四份不同形态后端演示适配器）；真实接口请求放 `src/api/`（按资源分文件），mock 仅用于演示。
 
 ## 目录结构约定
 
