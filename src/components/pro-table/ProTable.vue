@@ -6,19 +6,18 @@
       v-if="showToolbar || showColumnSettings"
       class="mb-3 flex items-center justify-between gap-2"
     >
+      <!-- 选中态操作条：仅表格有勾选行时出现（batch-actions 语义即「选中后的批量操作」）。
+           未选中时左侧仅剩常显的 toolbar-left 工具。 -->
       <a-space v-if="showToolbar" :size="12" wrap>
-        <span v-if="selectable && selectedRowKeys.length" class="text-ant-text-secondary text-sm">
-          {{ t('proTable.selected', { count: selectedRowKeys.length }) }}
-        </span>
-        <slot name="batch-actions" :selected-keys="selectedRowKeys" :clear="clearSelection" />
-        <a-button
-          v-if="selectable && selectedRowKeys.length"
-          size="small"
-          type="text"
-          @click="clearSelection"
-        >
-          {{ t('proTable.clearSelect') }}
-        </a-button>
+        <template v-if="selectable && selectedRowKeys.length">
+          <span class="text-ant-text-secondary text-sm">
+            {{ t('proTable.selected', { count: selectedRowKeys.length }) }}
+          </span>
+          <slot name="batch-actions" :selected-keys="selectedRowKeys" :clear="clearSelection" />
+          <a-button size="small" type="text" @click="clearSelection">
+            {{ t('proTable.clearSelect') }}
+          </a-button>
+        </template>
         <slot name="toolbar-left" :selected-keys="selectedRowKeys" />
       </a-space>
       <a-space :size="12">

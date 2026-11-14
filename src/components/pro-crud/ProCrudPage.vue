@@ -1,45 +1,49 @@
 <template>
-  <a-card class="pro-crud-page">
-    <!-- 查询区：规则驱动，搜索/重置由内部接线到 useCrudTable -->
-    <ProSearch
-      ref="searchRef"
-      :fields="fields"
-      :default-span="defaultSpan"
-      :layout="searchLayout"
-      :submitting="loading"
-      :initial-values="initialSearch"
-      @search="onSearch"
-      @reset="onReset"
-    />
+  <!-- 查询区 / 表格区拆为两块独立卡片，用 flex 列直接拉开间距（不依赖子级 margin） -->
+  <div class="pro-crud-page flex flex-col gap-6">
+    <!-- 查询区卡片：规则驱动，搜索/重置由内部接线到 useCrudTable。
+         显式 border 轮廓（token 类在 compat 下不可靠，用项目 CSS 变量 + 标准色兜底） -->
+    <a-card class="border border-stone-200 bg-stone-50 dark:border-zinc-700 dark:bg-zinc-800/60">
+      <ProSearch
+        ref="searchRef"
+        :fields="fields"
+        :default-span="defaultSpan"
+        :layout="searchLayout"
+        :submitting="loading"
+        :initial-values="initialSearch"
+        @search="onSearch"
+        @reset="onReset"
+      />
+    </a-card>
 
-    <a-divider class="my-5" />
-
-    <!-- 表格区：数据/分页/勾选全部交由 useCrudTable 驱动。
+    <!-- 表格区卡片：数据/分页/勾选全部交由 useCrudTable 驱动。
          未声明属性（sticky/scroll/expandable 等）经 tableAttrs 透传给 ProTable → a-table -->
-    <ProTable
-      v-bind="tableAttrs"
-      ref="tableRef"
-      v-model:selected-row-keys="selectedRowKeys"
-      v-model:column-hidden-keys="hiddenKeysModel"
-      :columns="columns"
-      :data-source="dataSource"
-      :loading="loading"
-      :selectable="selectable"
-      :pagination="pagination"
-      :page-size-options="currentPageSizeOptions"
-      :scroll-y="scrollY"
-      :show-toolbar="showToolbar"
-      :row-key="rowKey"
-      :size="size"
-      @change="onPageSelect"
-      @row-sort="onRowSort"
-    >
-      <template #toolbar="scope"><slot name="toolbar" v-bind="scope" /></template>
-      <template #toolbar-left="scope"><slot name="toolbar-left" v-bind="scope" /></template>
-      <template #batch-actions="scope"><slot name="batch-actions" v-bind="scope" /></template>
-      <template #bodyCell="cell"><slot name="bodyCell" v-bind="cell" /></template>
-    </ProTable>
-  </a-card>
+    <a-card variant="borderless">
+      <ProTable
+        v-bind="tableAttrs"
+        ref="tableRef"
+        v-model:selected-row-keys="selectedRowKeys"
+        v-model:column-hidden-keys="hiddenKeysModel"
+        :columns="columns"
+        :data-source="dataSource"
+        :loading="loading"
+        :selectable="selectable"
+        :pagination="pagination"
+        :page-size-options="currentPageSizeOptions"
+        :scroll-y="scrollY"
+        :show-toolbar="showToolbar"
+        :row-key="rowKey"
+        :size="size"
+        @change="onPageSelect"
+        @row-sort="onRowSort"
+      >
+        <template #toolbar="scope"><slot name="toolbar" v-bind="scope" /></template>
+        <template #toolbar-left="scope"><slot name="toolbar-left" v-bind="scope" /></template>
+        <template #batch-actions="scope"><slot name="batch-actions" v-bind="scope" /></template>
+        <template #bodyCell="cell"><slot name="bodyCell" v-bind="cell" /></template>
+      </ProTable>
+    </a-card>
+  </div>
 </template>
 
 <script setup lang="ts">
@@ -50,7 +54,13 @@ import ProSearch from '@/components/pro-search/ProSearch.vue'
 import type { ProSearchExpose, SearchField } from '@/components/pro-search/types'
 import ProTable from '@/components/pro-table/ProTable.vue'
 import type { ProTableExpose, RowSortResult } from '@/components/pro-table/types'
-import { useCrudTable, type CrudRequest, type UseCrudTableReturn } from '@/composables/useCrudTable'
+import {
+  useCrudTable,
+  type BuildParams,
+  type DefaultCrudParams,
+  type ListResult,
+  type UseCrudTableReturn,
+} from '@/composables/useCrudTable'
 
 /**
  * 整页 CRUD 模板切片。
@@ -96,8 +106,24 @@ const props = withDefaults(
     fields?: SearchField[]
     /** 表格列定义 */
     columns?: TableColumnsType
-    /** 请求函数：对接后端 data+limit 约定 */
-    request?: CrudRequest<Row>
+    /**
+     * 请求函数（必填）：获取列表数据。
+     * 入参默认 \{ ...查询条件, page: \{ pageIndex, pageSize \} \} 形状；自定义 build-params 时
+     * 与页面约定一致（页面可按实际形状声明，模板不做强制）。
+     * 回包不强制 \{ data, limit \}——默认探测 data/rows/list + limit/total/count，特殊形状配 parse-response。
+     */
+    request?: (params: DefaultCrudParams) => Promise<unknown>
+    /**
+     * 出参构建器（可选）：替换默认 { ...查询条件, page: { pageIndex, pageSize } } 形状。
+     * 适配新后端时「查询条件 + 分页参数」的拼接在此整体接管；
+     * 返回的 Record 形状与页面 request 入参声明保持对应即可。
+     */
+    buildParams?: BuildParams<Record<string, unknown>>
+    /**
+     * 回包解析器（可选）：默认白名单探测 data/rows/list + limit/total/count；
+     * 后端回包字段更特殊时在此自定义解析为 { data, limit }。
+     */
+    parseResponse?: (res: unknown) => ListResult<Row>
     /** 行唯一键字段名 */
     rowKey?: string | ((record: Row) => string | number)
     /** 是否需要行勾选 */
@@ -125,6 +151,8 @@ const props = withDefaults(
     fields: () => [],
     columns: () => [],
     request: async () => ({ data: [], limit: 0 }),
+    buildParams: undefined,
+    parseResponse: undefined,
     rowKey: 'id',
     selectable: false,
     defaultSpan: 8,
@@ -151,8 +179,12 @@ const emit = defineEmits<{
 }>()
 
 // ---- 内部数据流：useCrudTable 持有所有表格状态 ----
-const crud = useCrudTable<Row>({
-  request: props.request,
+// 传入用宽 TParams：页面请求函数的入参/返回形状由页面自定，模板（本层）只负责转交。
+// request 桥接：默认形状入参一致；自定义 build-params 时页面以其约定的实际形状声明即可。
+const crud = useCrudTable<Row, Record<string, unknown>>({
+  request: async (params) => props.request(params as DefaultCrudParams),
+  buildParams: props.buildParams,
+  parseResponse: props.parseResponse,
   rowKey: props.rowKey,
   pageSize: props.pageSize,
   pageSizeOptions: props.pageSizeOptions,
