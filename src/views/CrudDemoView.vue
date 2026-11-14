@@ -3,11 +3,28 @@
     <h2 class="mb-2 text-2xl font-bold text-ant-primary">{{ t('crudDemo.title') }}</h2>
     <p class="mb-6 text-ant-text-secondary">{{ t('crudDemo.desc') }}</p>
 
+    <!-- 需求二演示：切换不同 mock 后端，验证 request 适配器（build-params / parse-response）的零改动兼容 -->
+    <div class="mb-4">
+      <div class="mb-1 text-sm font-medium text-ant-text-secondary">
+        {{ t('crudDemo.backendShape') }}
+      </div>
+      <a-radio-group :value="activeKey" size="small" @change="onSourceChange">
+        <a-radio-button v-for="src in mockSources" :key="src.key" :value="src.key">
+          {{ src.label }}
+        </a-radio-button>
+      </a-radio-group>
+      <p class="mt-1.5 text-xs text-ant-text-secondary">{{ activeSource.desc }}</p>
+    </div>
+
+    <!-- key 随数据源变化：切换 = 用新 request/buildParams/parseResponse/columns 重建整页模板 -->
     <ProCrudPage
+      :key="activeKey"
       ref="crudRef"
-      :fields="searchFields"
-      :columns="columns"
-      :request="fetchRows"
+      :fields="activeSource.searchFields"
+      :columns="activeSource.columns"
+      :request="activeSource.request"
+      :build-params="activeSource.buildParams"
+      :parse-response="activeSource.parseResponse"
       row-key="id"
       selectable
       :page-size="10"
@@ -32,7 +49,7 @@
         </a-button>
       </template>
 
-      <!-- 单元格自定义渲染：排序手柄 / 标签 / 操作 -->
+      <!-- 单元格自定义渲染：排序手柄 / 状态标签 / 操作。普通列由 a-table 默认渲染 -->
       <template #bodyCell="{ column, record }">
         <template v-if="column.key === 'dragsort'">
           <span class="drag-handle" draggable="true" @dragstart="onHandleDragStart(record, $event)">
@@ -40,20 +57,16 @@
           </span>
         </template>
         <template v-else-if="column.key === 'status'">
-          <a-tag :color="rowStatus(record as DemoRow) === 'active' ? 'green' : 'default'">
-            {{
-              rowStatus(record as DemoRow) === 'active'
-                ? t('crudDemo.active')
-                : t('crudDemo.inactive')
-            }}
+          <a-tag :color="record.status === 'active' ? 'green' : 'default'">
+            {{ record.status === 'active' ? t('crudDemo.active') : t('crudDemo.inactive') }}
           </a-tag>
         </template>
         <template v-else-if="column.key === 'action'">
           <a-space>
-            <a-button type="link" size="small" @click="onEdit(record as DemoRow)">
-              {{ t('crudDemo.edit') }}
-            </a-button>
-            <a-button type="link" size="small" danger @click="onDelete(record as DemoRow)">
+            <a-button type="link" size="small" @click="onEdit(record)">{{
+              t('crudDemo.edit')
+            }}</a-button>
+            <a-button type="link" size="small" danger @click="onDelete(record)">
               {{ t('crudDemo.delete') }}
             </a-button>
           </a-space>
@@ -71,147 +84,194 @@ import { useApp } from '@/composables/app'
 import type { ProCrudPageExpose } from '@/components/pro-crud/ProCrudPage.vue'
 import type { SearchField } from '@/components/pro-search/types'
 import ProCrudPage from '@/components/pro-crud/ProCrudPage.vue'
-import type { PageQuery } from '@/composables/useCrudTable'
+import { queryContacts, type ContactsResponse } from '@/mock/contacts'
+import { queryOrders } from '@/mock/orders'
+import { queryProducts } from '@/mock/products'
+import { queryUsers } from '@/mock/users'
 
 const { t } = useI18n()
 const { message } = useApp()
 const crudRef = ref<ProCrudPageExpose>()
 
-interface DemoRow {
-  id: string
-  name: string
-  type: string
-  status: string
-  createdAt: string
+/**
+ * 一个「mock 后端」的完整对接描述：页面在此『一次性配置适配』——
+ * 出参分页形状（buildParams）、回包容器字段（parseResponse）、列与搜索区随业务实体变化。
+ * 真实项目里切换一个后端 = 换一组成员的实现；模板代码（ProCrudPage）零改动。
+ */
+interface MockDataSource {
+  key: 'users' | 'orders' | 'products' | 'contacts'
+  /** 数据源名称（locale 文案） */
+  label: string
+  /** 一句话说明：出参形状 + 回包容器（locale 文案） */
+  desc: string
+  searchFields: SearchField[]
+  columns: TableColumnsType
+  request: (params: Record<string, unknown>) => Promise<unknown>
+  buildParams: (
+    query: Record<string, unknown>,
+    pageIndex: number,
+    pageSize: number,
+  ) => Record<string, unknown>
+  /** 回包包壳特殊、白名单探测失效时才需要 */
+  parseResponse?: (res: unknown) => { data: Record<string, unknown>[]; limit: number }
 }
 
-// 模拟后端数据源
-const seedRows: DemoRow[] = Array.from({ length: 173 }, (_, i) => ({
-  id: String(i + 1),
-  name: `${t('crudDemo.record')} ${i + 1}`,
-  type: `T${(i % 5) + 1}`,
-  status: i % 3 === 0 ? 'active' : 'inactive',
-  createdAt: `2025-${String((i % 12) + 1).padStart(2, '0')}-01`,
-}))
+const statusField: SearchField = {
+  field: 'status',
+  label: t('crudDemo.status'),
+  type: 'select',
+  options: [
+    { label: t('crudDemo.active'), value: 'active' },
+    { label: t('crudDemo.inactive'), value: 'inactive' },
+  ],
+}
+
+/** 每张表都以「手柄列」起始 + 业务列 + 「操作」列结尾 */
+function makeColumns(...body: TableColumnsType): TableColumnsType {
+  return [
+    { key: 'dragsort', width: 48 },
+    ...body,
+    { title: t('crudDemo.action'), key: 'action', width: 160 },
+  ]
+}
 
 /**
- * 请求函数：模拟服务端分页。
- * 真实项目里替换为接口调用即可，返回 { data, limit }。
+ * 各数据源对接配置。
+ * 注意：不同后端分页参数/回包字段各不相同，这里用 buildParams/parseResponse 分别对齐，
+ * 模板本身不感知差异。
  */
-async function fetchRows(
-  params: Record<string, unknown> & { page: PageQuery },
-): Promise<{ data: DemoRow[]; limit: number }> {
-  await new Promise((resolve) => setTimeout(resolve, 400))
-  let rows = seedRows
-  if (params.name) rows = rows.filter((r) => r.name.includes(String(params.name)))
-  if (params.status) rows = rows.filter((r) => r.status === params.status)
-  // category 值为级联路径数组，如 ['gz', 'store']；org 值为树节点 value 数组
-  if (Array.isArray(params.category) && params.category.length) {
-    rows = rows.filter((r) => r.type === String((params.category as unknown[]).at(-1)))
-  }
-  if (Array.isArray(params.org) && params.org.length) {
-    rows = rows.filter((r) => r.type === String((params.org as unknown[])[0]))
-  }
-  const start = (params.page.pageIndex - 1) * params.page.pageSize
-  return {
-    data: rows.slice(start, start + params.page.pageSize),
-    limit: rows.length,
-  }
-}
-
-// 查询区规则定义
-const searchFields: SearchField[] = [
-  { field: 'name', label: t('crudDemo.name'), type: 'input', placeholder: t('crudDemo.namePh') },
+const mockSources: MockDataSource[] = [
   {
-    field: 'status',
-    label: t('crudDemo.status'),
-    type: 'select',
-    options: [
-      { label: t('crudDemo.active'), value: 'active' },
-      { label: t('crudDemo.inactive'), value: 'inactive' },
+    key: 'users',
+    label: t('crudDemo.sourceUsers'),
+    desc: t('crudDemo.sourceUsersDesc'),
+    searchFields: [
+      {
+        field: 'name',
+        label: t('crudDemo.name'),
+        type: 'input',
+        placeholder: t('crudDemo.namePh'),
+      },
+      statusField,
     ],
+    columns: makeColumns(
+      { title: t('crudDemo.name'), dataIndex: 'name', key: 'name' },
+      { title: t('crudDemo.dept'), dataIndex: 'dept', key: 'dept', width: 120 },
+      { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 110 },
+      { title: t('crudDemo.createdAt'), dataIndex: 'createdAt', key: 'createdAt', width: 140 },
+    ),
+    // knorr 默认契约：page 内嵌 + data/limit
+    request: (p) => queryUsers(p),
+    buildParams: (query, pageIndex, pageSize) => ({
+      ...query,
+      page: { pageIndex, pageSize },
+    }),
   },
   {
-    field: 'category',
-    label: t('crudDemo.category'),
-    type: 'cascader',
-    props: {
-      disabled: true,
+    key: 'orders',
+    label: t('crudDemo.sourceOrders'),
+    desc: t('crudDemo.sourceOrdersDesc'),
+    searchFields: [
+      {
+        field: 'orderNo',
+        label: t('crudDemo.orderNo'),
+        type: 'input',
+        placeholder: t('crudDemo.orderNo'),
+      },
+      statusField,
+    ],
+    columns: makeColumns(
+      { title: t('crudDemo.orderNo'), dataIndex: 'orderNo', key: 'orderNo' },
+      { title: t('crudDemo.merchant'), dataIndex: 'merchant', key: 'merchant', width: 130 },
+      { title: t('crudDemo.amount'), dataIndex: 'amount', key: 'amount', width: 110 },
+      { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 110 },
+      { title: t('crudDemo.createdAt'), dataIndex: 'createdAt', key: 'createdAt', width: 140 },
+    ),
+    // 平铺分页 pageNum/pageSize + rows/total（白名单自动识别）
+    request: (p) => queryOrders(p),
+    buildParams: (query, pageIndex, pageSize) => ({
+      ...query,
+      pageNum: pageIndex,
+      pageSize,
+    }),
+  },
+  {
+    key: 'products',
+    label: t('crudDemo.sourceProducts'),
+    desc: t('crudDemo.sourceProductsDesc'),
+    searchFields: [
+      {
+        field: 'name',
+        label: t('crudDemo.productName'),
+        type: 'input',
+        placeholder: t('crudDemo.productName'),
+      },
+      statusField,
+    ],
+    columns: makeColumns(
+      { title: t('crudDemo.productName'), dataIndex: 'name', key: 'name' },
+      { title: t('crudDemo.productCategory'), dataIndex: 'category', key: 'category', width: 120 },
+      { title: t('crudDemo.price'), dataIndex: 'price', key: 'price', width: 110 },
+      { title: t('crudDemo.stock'), dataIndex: 'stock', key: 'stock', width: 110 },
+      { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 110 },
+      { title: t('crudDemo.createdAt'), dataIndex: 'createdAt', key: 'createdAt', width: 140 },
+    ),
+    // 嵌套分页 page.number/size + list/count（字段再换一套也能自动识别）
+    request: (p) => queryProducts(p),
+    buildParams: (query, pageIndex, pageSize) => ({
+      ...query,
+      page: { number: pageIndex, size: pageSize },
+    }),
+  },
+  {
+    key: 'contacts',
+    label: t('crudDemo.sourceContacts'),
+    desc: t('crudDemo.sourceContactsDesc'),
+    searchFields: [
+      {
+        field: 'name',
+        label: t('crudDemo.contactName'),
+        type: 'input',
+        placeholder: t('crudDemo.contactName'),
+      },
+      statusField,
+    ],
+    columns: makeColumns(
+      { title: t('crudDemo.contactName'), dataIndex: 'name', key: 'name' },
+      { title: t('crudDemo.phone'), dataIndex: 'phone', key: 'phone', width: 140 },
+      { title: t('crudDemo.region'), dataIndex: 'region', key: 'region', width: 110 },
+      { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 110 },
+      { title: t('crudDemo.createdAt'), dataIndex: 'createdAt', key: 'createdAt', width: 140 },
+    ),
+    // 平铺分页 + 包壳回包：白名单探测不认识 result 壳，须配 parse-response
+    request: (p) => queryContacts(p),
+    buildParams: (query, pageIndex, pageSize) => ({
+      ...query,
+      pageNum: pageIndex,
+      pageSize,
+    }),
+    parseResponse(res) {
+      const r = res as ContactsResponse
+      // 行元素为具体业务类型 ContactRow，赋值给模板内部宽行类型时按结构兼容
+      return {
+        data: r.result.records as unknown as Record<string, unknown>[],
+        limit: r.result.totalRecords,
+      }
     },
-    options: [
-      {
-        label: t('crudDemo.catGuangzhou'),
-        value: 'gz',
-        children: [
-          { label: t('crudDemo.catStore'), value: 'store' },
-          { label: t('crudDemo.catFactory'), value: 'factory' },
-        ],
-      },
-      {
-        label: t('crudDemo.catShenzhen'),
-        value: 'sz',
-        children: [{ label: t('crudDemo.catOffice'), value: 'office' }],
-      },
-    ],
   },
-  {
-    field: 'org',
-    label: t('crudDemo.org'),
-    type: 'tree-select',
-    options: [
-      {
-        label: t('crudDemo.orgHq'),
-        value: 'hq',
-        children: [
-          { label: t('crudDemo.orgSales'), value: 'sales' },
-          { label: t('crudDemo.orgOps'), value: 'ops' },
-        ],
-      },
-      { label: t('crudDemo.orgBranch'), value: 'branch' },
-    ],
-  },
-  { field: 'createdAt', label: t('crudDemo.createdAt'), type: 'date-range' },
-  {
-    field: 'startTime',
-    label: t('crudDemo.startTime'),
-    type: 'time',
-    // 演示 props 覆盖内部默认值：时间格式改成不带秒
-    props: { format: 'HH:mm', valueFormat: 'HH:mm' },
-  },
-  { field: 'activeWindow', label: t('crudDemo.activeWindow'), type: 'time-range' },
 ]
 
-// 表格列定义，title 全部走 t()；bodyCell 中 record 收窄后使用。
-// 说明：columns 使用宽类型（AnyObject），与 antd 官方示例一致——列 render/插槽的行类型
-// 由渲染期收窄提供，避免把业务行泛型穿透进表格导致的逆变类型冲突。
-// 注意：「名称」列不设 width —— antdv resizable 的平衡策略要求至少一列
-// 无数值宽度作为「弹性列」吸收容器余量，否则拖宽某列时兄弟列会被按比例
-// 拉伸（宽窄难精准）。去掉某列 width 即让拖动精确落入目标宽度。
-const columns: TableColumnsType = [
-  // 手柄列：width 仅作占位，special 渲染在 bodyCell（fixedKeys 需包含该 key 防误藏）。
-  // key 用 dragsort 而非 sort，避免与后端排序字段/列排序语义撞名。
-  { key: 'dragsort', width: 48 },
-  { title: t('crudDemo.name'), dataIndex: 'name', key: 'name' },
-  { title: t('crudDemo.type'), dataIndex: 'type', key: 'type', width: 120 },
-  { title: t('crudDemo.status'), dataIndex: 'status', key: 'status', width: 120 },
-  { title: t('crudDemo.createdAt'), dataIndex: 'createdAt', key: 'createdAt', width: 140 },
-  { title: t('crudDemo.action'), key: 'action', width: 200 },
-]
-
-function rowStatus(row: DemoRow): string {
-  return row.status
-}
-
+/** 演示：删除/编辑/新增等操作回执只作提示（真实项目替换为接口调用） */
 function onAdd() {
   message.info(t('crudDemo.addTodo'))
 }
 
-function onEdit(record: DemoRow) {
-  message.info(`${t('crudDemo.editTodo')}: ${record.name}`)
+function onEdit(record: Record<string, unknown>) {
+  message.info(`${t('crudDemo.editTodo')}: ${String(record.id)}`)
 }
 
-function onDelete(record: DemoRow) {
-  message.info(`${t('crudDemo.deleteTodo')}: ${record.name}`)
+function onDelete(record: Record<string, unknown>) {
+  message.info(`${t('crudDemo.deleteTodo')}: ${String(record.id)}`)
 }
 
 function onBatchDelete(keys: unknown[] | readonly unknown[], clear?: () => void) {
@@ -232,6 +292,17 @@ function onRowSort(result: { fromIndex: number; toIndex: number; sortedRows: unk
   message.info(
     `${t('crudDemo.rowSortMoved', { from: result.fromIndex + 1, to: result.toIndex + 1 })}（${t('crudDemo.rowSortTodo')}）`,
   )
+}
+
+const activeKey = ref<MockDataSource['key']>('users')
+const activeSource = computed(
+  () => mockSources.find((s) => s.key === activeKey.value) ?? mockSources[0],
+)
+
+/** 切换 mock 后端：更新 activeKey → 模板 :key 变化触发 ProCrudPage 重建，用新 request 重新拉取 */
+function onSourceChange(event: { target?: { value?: unknown } }) {
+  const next = event.target?.value as MockDataSource['key'] | undefined
+  if (next && mockSources.some((s) => s.key === next)) activeKey.value = next
 }
 </script>
 
