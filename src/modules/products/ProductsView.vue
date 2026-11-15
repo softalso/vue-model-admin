@@ -36,8 +36,8 @@
 <script setup lang="ts">
 import { EyeOutlined } from '@antdv-next/icons'
 import { useApp } from '@/composables/app'
-import ModelCrudPage from '@/components/model-crud/ModelCrudPage.vue'
-import { productsApi, productsModel } from '@/models/products'
+import ModelCrudPage from '@/c/model-crud/ModelCrudPage.vue'
+import { productsApi, productsModel } from './model'
 
 const { t } = useI18n()
 const { message } = useApp()

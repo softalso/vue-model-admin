@@ -127,10 +127,10 @@
 </template>
 
 <script setup lang="ts">
-import ProCrudPage, { type ProCrudPageExpose } from '@/components/pro-crud/ProCrudPage.vue'
-import ModelCell from '@/components/model-crud/ModelCell.vue'
-import ModelFormModal from '@/components/model-crud/ModelFormModal.vue'
-import { useModelCrud } from '@/components/model-crud/useModelCrud'
+import ProCrudPage, { type ProCrudPageExpose } from '@/c/pro-crud/ProCrudPage.vue'
+import ModelCell from '@/c/model-crud/ModelCell.vue'
+import ModelFormModal from '@/c/model-crud/ModelFormModal.vue'
+import { useModelCrud } from '@/c/model-crud/useModelCrud'
 import type { ModelApi } from '@/api/model'
 import type { ModelDef } from '@/models/types'
 

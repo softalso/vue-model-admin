@@ -1,15 +1,16 @@
 /**
  * 模型注册表：全部可用「数据表」及导航顺序。
- * 8 张表各自一个独立页面（views/models/*），这里聚合供路由与导航消费。
+ * 8 张表各自一个模块（src/modules/<表名>/：model.ts 表定义 + <表名>View.vue 页面），
+ * 这里聚合供顶部导航与路由消费。
  */
-import { articlesApi, articlesModel } from './articles'
-import { contactsApi, contactsModel } from './contacts'
-import { invoicesApi, invoicesModel } from './invoices'
-import { logsApi, logsModel } from './logs'
-import { ordersApi, ordersModel } from './orders'
-import { productsApi, productsModel } from './products'
-import { tasksApi, tasksModel } from './tasks'
-import { usersApi, usersModel } from './users'
+import { articlesApi, articlesModel } from '@/modules/articles/model'
+import { contactsApi, contactsModel } from '@/modules/contacts/model'
+import { invoicesApi, invoicesModel } from '@/modules/invoices/model'
+import { logsApi, logsModel } from '@/modules/logs/model'
+import { ordersApi, ordersModel } from '@/modules/orders/model'
+import { productsApi, productsModel } from '@/modules/products/model'
+import { tasksApi, tasksModel } from '@/modules/tasks/model'
+import { usersApi, usersModel } from '@/modules/users/model'
 import type { ModelApi } from '@/api/model'
 import type { ModelDef } from './types'
 

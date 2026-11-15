@@ -2,8 +2,8 @@
  * 文章模型：覆盖 长文本正文/封面图/浏览量/点赞/布尔置顶/三态发布状态。
  */
 import { createModelApi } from '@/api/model'
-import { boolField, createdAtField, idField, tagField, textField } from './common'
-import type { ModelDef, RowFromFields } from './types'
+import { boolField, createdAtField, idField, tagField, textField } from '@/models/common'
+import type { ModelDef, RowFromFields } from '@/models/types'
 
 export const articlesFields = [
   idField(),

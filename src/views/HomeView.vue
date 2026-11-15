@@ -51,13 +51,8 @@ const stack: Tool[] = [
   },
   {
     name: '@antdv-next/tailwind',
-    purpose: 'antd 主题变量 → Tailwind tooltip',
-    config: 'src/style.css compat.css',
-  },
-  {
-    name: 'PostCSS',
-    purpose: '样式后处理（autoprefixer）',
-    config: 'postcss.config.js',
+    purpose: 'antd 主题变量 → Tailwind 工具类',
+    config: 'src/style.css',
   },
   {
     name: 'EditorConfig',

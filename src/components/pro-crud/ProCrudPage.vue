@@ -50,10 +50,10 @@
 import type { TableColumnsType, TableProps } from 'antdv-next'
 import { computed, onMounted, ref, useAttrs } from 'vue'
 
-import ProSearch from '@/components/pro-search/ProSearch.vue'
-import type { ProSearchExpose, SearchField } from '@/components/pro-search/types'
-import ProTable from '@/components/pro-table/ProTable.vue'
-import type { ProTableExpose, RowSortResult } from '@/components/pro-table/types'
+import ProSearch from '@/c/pro-search/ProSearch.vue'
+import type { ProSearchExpose, SearchField } from '@/c/pro-search/types'
+import ProTable from '@/c/pro-table/ProTable.vue'
+import type { ProTableExpose, RowSortResult } from '@/c/pro-table/types'
 import {
   useCrudTable,
   type BuildParams,

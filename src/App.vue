@@ -47,7 +47,7 @@
 <script setup lang="ts">
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
-import BaseConfig from '@/components/config/base.vue'
+import BaseConfig from '@/c/config/base.vue'
 import { useDarkMode } from '@/composables/theme'
 import { useAppStore, type AppLocale } from '@/stores/app'
 import { MODEL_BUNDLES, MODEL_KEYS } from '@/models'

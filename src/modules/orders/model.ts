@@ -2,8 +2,8 @@
  * 订单模型：覆盖 金额/百分比/多状态枚举/布尔/日期时间/嵌套对象/嵌套数组/标签/长文本。
  */
 import { createModelApi } from '@/api/model'
-import { boolField, idField, remarkField, tagField, textField } from './common'
-import type { ModelDef, RowFromFields } from './types'
+import { boolField, idField, remarkField, tagField, textField } from '@/models/common'
+import type { ModelDef, RowFromFields } from '@/models/types'
 
 export const ordersFields = [
   idField(),

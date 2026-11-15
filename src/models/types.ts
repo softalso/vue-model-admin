@@ -10,7 +10,7 @@
  * 或按字段用 formComponent / slot 局部覆盖。
  */
 import type { Rule, TableColumnType } from 'antdv-next'
-import type { SearchField } from '@/components/pro-search/types'
+import type { SearchField } from '@/c/pro-search/types'
 
 /** 字段表现类型：决定表格单元格、搜索控件、表单控件三处渲染 */
 export type FieldKind =
@@ -92,7 +92,7 @@ export interface FieldDef {
    * 覆盖表单控件，两种写法：
    * - 组件对象：import { RadioGroup } from 'antdv-next' 后传 RadioGroup
    * - 字符串短名：'radio-group' / 'switch' / 'input-number' 等（查共享控件表，见
-   *   @/components/pro-controls/map，无需 a- 前缀；未知字符串兜底 input）
+   *   @/c/pro-controls/map，无需 a- 前缀；未知字符串兜底 input）
    * 命中后走 <component :is> 动态渲染，formProps 继续生效（选项经 formProps.options 透传）。
    */
   formComponent?: string | Component

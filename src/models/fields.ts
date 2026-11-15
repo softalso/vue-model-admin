@@ -8,7 +8,7 @@
  */
 import type { TableColumnsType } from 'antdv-next'
 
-import type { SearchField } from '@/components/pro-search/types'
+import type { SearchField } from '@/c/pro-search/types'
 import type { FieldDef, FieldKind } from './types'
 
 /** 不参与搜索的 kind */

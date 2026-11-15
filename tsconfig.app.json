@@ -7,6 +7,7 @@
 
     /* Path mapping for cleaner imports（TS ≥4.1 无 baseUrl 时相对 tsconfig 目录解析） */
     "paths": {
+      "@/c/*": ["./src/components/*"],
       "@/*": ["./src/*"]
     },
 

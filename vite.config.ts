@@ -68,8 +68,9 @@ export default defineConfig({
   ],
   resolve: {
     alias: {
+      // 注意顺序：更长的 '@/c' 必须排在 '@' 之前，否则 '@/c/xxx' 会先被 '@' 当成 src/c/xxx
+      '@/c': fileURLToPath(new URL('./src/components', import.meta.url)),
       '@': fileURLToPath(new URL('./src', import.meta.url)),
-      '@c': fileURLToPath(new URL('./src/components', import.meta.url)),
     },
   },
   server: {

@@ -2,8 +2,8 @@
  * 商品模型：覆盖 金额/库存/销量/图片/百分比/嵌套对象/长文本/上下架枚举/标签。
  */
 import { createModelApi } from '@/api/model'
-import { createdAtField, idField, tagField, textField } from './common'
-import type { ModelDef, RowFromFields } from './types'
+import { createdAtField, idField, tagField, textField } from '@/models/common'
+import type { ModelDef, RowFromFields } from '@/models/types'
 
 const CATEGORIES = ['食品饮料', '家用电器', '数码配件', '美妆个护', '图书文娱'].map((c) => ({
   label: c,

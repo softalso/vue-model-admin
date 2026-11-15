@@ -10,8 +10,8 @@ import {
   idField,
   statusField,
   textField,
-} from './common'
-import type { ModelDef, RowFromFields } from './types'
+} from '@/models/common'
+import type { ModelDef, RowFromFields } from '@/models/types'
 
 export const contactsFields = [
   idField(),

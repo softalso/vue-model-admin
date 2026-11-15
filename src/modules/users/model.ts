@@ -12,8 +12,8 @@ import {
   statusField,
   tagField,
   textField,
-} from './common'
-import type { ModelDef, RowFromFields } from './types'
+} from '@/models/common'
+import type { ModelDef, RowFromFields } from '@/models/types'
 
 const DEPTS = ['研发部', '产品部', '市场部', '财务部', '行政部'].map((d) => ({
   label: d,

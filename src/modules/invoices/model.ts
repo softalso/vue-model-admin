@@ -2,8 +2,8 @@
  * 发票模型：覆盖 税号字符串/金额/税率百分比/日期/类型与状态枚举。
  */
 import { createModelApi } from '@/api/model'
-import { createdAtField, idField, remarkField, textField } from './common'
-import type { ModelDef, RowFromFields } from './types'
+import { createdAtField, idField, remarkField, textField } from '@/models/common'
+import type { ModelDef, RowFromFields } from '@/models/types'
 
 export const invoicesFields = [
   idField(),

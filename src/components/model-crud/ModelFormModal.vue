@@ -116,7 +116,7 @@
 
 <script setup lang="ts">
 import type { FormInstance, Rule } from 'antdv-next'
-import { resolveFormComponent } from '@/components/pro-controls/map'
+import { resolveFormComponent } from '@/c/pro-controls/map'
 import type { FieldDef } from '@/models/types'
 
 defineOptions({ name: 'ModelFormModal' })

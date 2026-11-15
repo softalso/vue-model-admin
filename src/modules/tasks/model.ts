@@ -2,8 +2,8 @@
  * 任务模型：覆盖 百分比进度/日期区间/优先级枚举/里程碑布尔/标签/嵌套变更记录。
  */
 import { createModelApi } from '@/api/model'
-import { boolField, createdAtField, idField, tagField, textField } from './common'
-import type { ModelDef, RowFromFields } from './types'
+import { boolField, createdAtField, idField, tagField, textField } from '@/models/common'
+import type { ModelDef, RowFromFields } from '@/models/types'
 
 export const tasksFields = [
   idField(),
