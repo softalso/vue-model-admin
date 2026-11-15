@@ -41,7 +41,7 @@ CLI 兜底指南与项目本地 agent 指令见已安装的技能 `.\.claude\ski
 
 - 遵守 `erasableSyntaxOnly`：禁止 enum、参数属性、namespace，用联合类型与普通 class
 - 对象形状用 `interface`；禁止 `any`，需要逃逸时用 `unknown` + 类型窄化
-- 跨目录引用统一用 `@/` 别名，避免 `../../` 深链
+- 跨目录引用统一用 `@/`,`@/c` 等别名，避免 `../../` 深链
 - 业务数据对象类型就近定义（组件同级 interface / 模块内 types.ts）
 
 ### antdv-next
@@ -58,18 +58,20 @@ CLI 兜底指南与项目本地 agent 指令见已安装的技能 `.\.claude\ski
 
 分层 + 模块化混合，分阶段演进：
 
-- **当前体量（小）**：沿用现有 `src/views`、`src/components`、`src/composables`、`src/stores`，新代码按下方落点表放置
-- **业务域成型后**：新增 `src/modules/<module>/`，该业务域私有的组件 / hooks / api / store / types 同置模块目录内；顶层目录只保留跨模块共享代码
+- **当前结构**：8 张数据表已按表聚合——每张表一个 `src/modules/<表名>/`（表定义 `model.ts` 与页面 `<表名>View.vue` 同目录）；`src/models/` 只放模型引擎共享的类型 / kind 映射 / 字段工厂 / 注册表；`src/views/` 仅剩脚手架演示页。新业务代码按下方落点表放置
+- **新增业务域**：同样建 `src/modules/<module>/`，该业务域私有的组件 / hooks / api / store / types / 页面同置模块目录内；顶层目录只保留跨模块共享代码
 - 判定标准：一份 TS 属于某个业务域 → 放模块内；被 2+ 模块引用 → 提升到共享目录
 
-| TS / 代码                                   | 位置                                                                              |
-| ------------------------------------------- | --------------------------------------------------------------------------------- |
-| 模块私有 api / hooks / store / types / 组件 | `src/modules/<module>/`（模块内 `api.ts` / `hooks.ts` / `store.ts` / `types.ts`） |
-| 跨模块共享类型                              | `src/types/`（根 `types/` 只放 unplugin 生成的 `.d.ts`，勿手改）                  |
-| 跨模块共享 composables                      | `src/composables/`                                                                |
-| 后端接口 / 请求封装                         | `src/api/`（按资源分文件）                                                        |
-| 纯工具函数                                  | `src/utils/`                                                                      |
-| 全局 store                                  | `src/stores/`                                                                     |
-| 路由                                        | `src/router/`（业务域多了可按模块拆 `routes/<module>.ts` 再聚合）                 |
-| 多语言                                      | `src/locales/`（key 按模块命名空间分层）                                          |
-| 通用组件                                    | `src/components/`（模块私有组件放模块内）                                         |
+| TS / 代码                                          | 位置                                                                                 |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| 模块私有 api / hooks / store / types / 组件 / 页面 | `src/modules/<module>/`（如 `model.ts` 表定义 + `<表名>View.vue` 页面）              |
+| 跨模块共享类型                                     | `src/types/`（根 `types/` 只放 unplugin 生成的 `.d.ts`，勿手改）                     |
+| 跨模块共享 composables                             | `src/composables/`                                                                   |
+| 后端接口 / 请求封装                                | `src/api/`（按资源分文件）                                                           |
+| 模型引擎共享类型 / kind 映射 / 字段工厂 / 注册表   | `src/models/`（`types.ts` / `fields.ts` / `common.ts` / `index.ts`）                 |
+| mock 后端                                          | `mock/`（`routes.ts` 接口、`db.ts` 读写、`seed.ts` 种子，数据在 `mock/data/*.json`） |
+| 纯工具函数                                         | `src/utils/`                                                                         |
+| 全局 store                                         | `src/stores/`                                                                        |
+| 路由                                               | `src/router/`（业务域多了可按模块拆 `routes/<module>.ts` 再聚合）                    |
+| 多语言                                             | `src/locales/`（key 按模块命名空间分层）                                             |
+| 通用组件                                           | `src/components/`（模块私有组件放模块内）                                            |

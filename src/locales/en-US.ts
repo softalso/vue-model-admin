@@ -37,7 +37,7 @@ export const messages: MessageSchema = {
   },
   about: {
     title: 'About this project',
-    desc: 'A Vue 3 + TypeScript starter: Router, Lint, formatting, PostCSS, antdv-next, Tailwind, vue-i18n and Pinia all wired up.',
+    desc: 'A Vue 3 + TypeScript starter: Router, Lint, formatting, antdv-next, Tailwind, vue-i18n and Pinia all wired up.',
     tip: 'This page combines antdv-next (table / alerts), Tailwind (spacing / typography utilities) and vue-i18n (i18n) to demonstrate modules working together.',
     commands: 'Common commands',
     colCmd: 'Command',

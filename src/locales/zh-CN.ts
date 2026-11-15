@@ -35,7 +35,7 @@ export const messages = {
   },
   about: {
     title: '关于此工程',
-    desc: '配置好的 Vue 3 + TypeScript 起步工程：路由、Lint、格式化、PostCSS、antdv-next、Tailwind、vue-i18n 与 Pinia 一应俱全。',
+    desc: '配置好的 Vue 3 + TypeScript 起步工程：路由、Lint、格式化、antdv-next、Tailwind、vue-i18n 与 Pinia 一应俱全。',
     tip: '本页同时使用了 antdv-next（表格 / 提示条）、Tailwind（间距 / 文字工具类）与 vue-i18n（多语言），用于演示模块协同。',
     commands: '常用命令',
     colCmd: '命令',
