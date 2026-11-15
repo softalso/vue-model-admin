@@ -53,6 +53,36 @@
   }
 }
 
+/* ===== 圆形扩散主题切换（以点击位置为圆心） =====
+   配合 composables/spotlight.ts 的 startViewTransition：
+   old 帧即旧主题保持不动，new 帧以点击点为圆心从 0 半径扩到覆盖视口。
+   起点/半径由 JS 写入 --theme-reveal-* 变量。 */
+::view-transition-old(root) {
+  animation: none;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 0.45s ease-out;
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(
+      var(--theme-reveal-r, 50vmax) at var(--theme-reveal-x, 50%) var(--theme-reveal-y, 50%)
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 0.01ms;
+  }
+}
+
 /* ===== 基础元素样式 =====
    放进 @layer base，让 Tailwind 的 utilities / compat 工具类（更高的层）可以覆盖它们 */
 @layer base {
