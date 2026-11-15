@@ -47,7 +47,6 @@ declare module 'vue' {
     ASegmented: typeof import('antdv-next')['Segmented']
     ASelect: typeof import('antdv-next')['Select']
     ASpace: typeof import('antdv-next')['Space']
-    ASubMenu: typeof import('antdv-next')['SubMenu']
     ASwitch: typeof import('antdv-next')['Switch']
     ATable: typeof import('antdv-next')['Table']
     ATag: typeof import('antdv-next')['Tag']

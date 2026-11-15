@@ -53,7 +53,8 @@ export const ordersModel = {
   key: 'orders',
   rowKey: 'id',
   fields: [...ordersFields],
-  sortable: true,
+  permissions: ['add', 'edit', 'delete', 'batchDelete'],
+  sortable: { mode: 'handle' },
 } satisfies ModelDef
 
 export const ordersApi = createModelApi<OrderRow>('/orders')

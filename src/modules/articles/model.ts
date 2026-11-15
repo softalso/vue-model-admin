@@ -46,6 +46,7 @@ export const articlesModel = {
   key: 'articles',
   rowKey: 'id',
   fields: [...articlesFields],
+  permissions: ['add', 'edit', 'delete'],
 } satisfies ModelDef
 
 export const articlesApi = createModelApi<ArticleRow>('/articles')

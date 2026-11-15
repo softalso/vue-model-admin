@@ -39,6 +39,9 @@ export const messages = {
     batchDeleteConfirmContent: '确定要删除选中的 {count} 条记录吗？',
     export: '导出',
     exportPlaceholder: '演示动作：真实项目在此接导出接口',
+    import: '导入',
+    view: '查看',
+    notImplemented: '该操作尚未接入，敬请期待',
     descriptionHint: '补充说明：描述字段用于商品详情页展示，支持 Markdown。',
   },
   home: {

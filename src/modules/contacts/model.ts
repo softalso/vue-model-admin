@@ -51,7 +51,8 @@ export const contactsModel = {
   key: 'contacts',
   rowKey: 'id',
   fields: [...contactsFields],
-  sortable: true,
+  permissions: ['add', 'edit', 'delete', 'batchDelete'],
+  sortable: { mode: 'handle' },
 } satisfies ModelDef
 
 export const contactsApi = createModelApi<ContactRow>('/contacts')

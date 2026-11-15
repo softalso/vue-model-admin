@@ -102,6 +102,31 @@ export interface FieldDef {
   formRules?: Rule[]
 }
 
+/** 模型按钮权限：显式白名单，缺省 = 空数组 = 纯只读 */
+export type ModelPermission =
+  /** 新增（工具栏「新增」按钮 → 打开创建表单） */
+  | 'add'
+  /** 编辑（操作列「编辑」按钮 → 打开编辑表单） */
+  | 'edit'
+  /** 删除（操作列「删除」+ 批量删除的确认流程） */
+  | 'delete'
+  /** 查看详情（操作列「查看」按钮 → 复用表单抽屉只读态，待实现） */
+  | 'view'
+  /** 导入（工具栏「导入」按钮，待实现） */
+  | 'import'
+  /** 导出（工具栏「导出」按钮，待实现） */
+  | 'export'
+  /** 批量删除（工具栏，选中行时出现；存在该权限 → 强制开启勾选列） */
+  | 'batchDelete'
+
+/**
+ * 模型按钮权限来源：
+ * - 页面传值：静态数组（ModelDef.permissions）或运行时动态数组（页面 ref），当前用静态
+ * - 后续对接后端：把这里改成 Ref/响应式/请求结果的折叠，消费侧已统一走
+ *   canCreate/canEdit 等派生访问点，不感知来源变化
+ */
+export type ModelPermissions = readonly ModelPermission[]
+
 /** 一张表（模型）的完整描述：引擎只依赖这个对象渲染页面 */
 export interface ModelDef {
   /** 模型唯一 key（路径 /models/:key 与后端 /api/:key 对齐） */
@@ -110,10 +135,23 @@ export interface ModelDef {
   rowKey?: string
   /** 字段字典（顺序即表格列顺序） */
   fields: FieldDef[]
-  /** 是否允许新增/编辑/删除/排序（logs 等只读表传 false） */
-  editableModel?: boolean
-  /** 是否开启表格行拖拽排序（纯本地重排当前页，不持久化；控制手柄列与 row-sortable） */
-  sortable?: boolean
+  /**
+   * 按钮权限白名单：数组里放什么就渲染哪些操作按钮（工具栏 + 操作列）。
+   * 显式声明，缺省空数组 = 纯只读；后续可改为动态来源对接后端。
+   */
+  permissions?: ModelPermissions
+  /**
+   * 勾选列独立入口（列头 checkbox 排）。
+   * 注意：存在 batchDelete 权限时强制开启，即使该值为 false/缺省。
+   */
+  selectable?: boolean
+  /**
+   * 行拖拽排序（纯本地重排当前页，不持久化）：
+   * - false / 缺省：不开启
+   * - { mode: 'handle' }：拖拽手柄列（渲染手柄列 + 仅手柄可拖）
+   * - { mode: 'row' }：整行任意位置可拖（不渲染手柄列）
+   */
+  sortable?: false | { mode: 'handle' | 'row' }
   /** 默认每页条数（默认 10，可被页面透传覆盖） */
   defaultPageSize?: number
   /** 后端列表接口路径（默认 '/' + key） */

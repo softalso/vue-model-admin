@@ -19,7 +19,7 @@ import type { ModelApi } from '@/api/model'
 import type { PageResult } from '@/api/http'
 import type { TableColumnsType } from 'antdv-next'
 import { toColumns, toSearchFields } from '@/models/fields'
-import type { FieldDef, ModelDef } from '@/models/types'
+import type { FieldDef, ModelDef, ModelPermission } from '@/models/types'
 
 export interface UseModelCrudOptions {
   model: MaybeRefOrGetter<ModelDef>
@@ -37,7 +37,22 @@ export interface UseModelCrudReturn {
   columns: ComputedRef<TableColumnsType>
   formFields: ComputedRef<FieldDef[]>
   rowKey: ComputedRef<string>
-  editableModel: ComputedRef<boolean>
+  /** 按钮权限来源（后续对接后端时把这里改成动态来源，消费侧不感知） */
+  permissions: ComputedRef<readonly ModelPermission[]>
+  /** 勾选列是否开启：selectable 显式 true，或存在 batchDelete 权限时强制开 */
+  selectable: ComputedRef<boolean>
+  /** 拖拽排序模式：'handle' | 'row' | null（null = 不排序） */
+  sortableMode: ComputedRef<'handle' | 'row' | null>
+  /** 权限判定（页面覆盖工具栏/操作列按钮时直接用） */
+  canCreate: ComputedRef<boolean>
+  canEdit: ComputedRef<boolean>
+  canDelete: ComputedRef<boolean>
+  canBatchDelete: ComputedRef<boolean>
+  canView: ComputedRef<boolean>
+  canImport: ComputedRef<boolean>
+  canExport: ComputedRef<boolean>
+  /** 是否有需要渲染按钮的权限（决定 action 列是否出现） */
+  hasRowActions: ComputedRef<boolean>
   fieldOf: (key: string) => FieldDef | undefined
   // ---- 数据流（ProCrudPage 直接消费）----
   buildParams: (
@@ -76,18 +91,50 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
 
   const model = computed(() => toValue(options.model))
   const api = computed(() => toValue(options.api))
-
-  const editableModel = computed(() => model.value.editableModel !== false)
   const rowKey = computed(() => model.value.rowKey ?? 'id')
+
+  // ---- 按钮权限：白名单显式声明，缺省空数组 = 只读 ----
+  // 留后端口：后续对接后端时，把 permissions 换成 Ref/响应式/请求结果仍未此形状，
+  // 下面全部 canXxx 派生访问点与页面消费都不需要改。
+  const permissions = computed<readonly ModelPermission[]>(() => model.value.permissions ?? [])
+
+  const can = (perm: ModelPermission) => new Set(permissions.value).has(perm)
+  const canCreate = computed(() => can('add'))
+  const canEdit = computed(() => can('edit'))
+  const canDelete = computed(() => can('delete'))
+  const canBatchDelete = computed(() => can('batchDelete'))
+  const canView = computed(() => can('view'))
+  const canImport = computed(() => can('import'))
+  const canExport = computed(() => can('export'))
+  /**
+   * 操作列出现条件：任一「行内按钮」权限存在。
+   * 注意不含 canCreate——新增是工具栏按钮，不该触发操作列出现（否则会出现空操作列）。
+   */
+  const hasRowActions = computed(() => canEdit.value || canDelete.value || canView.value)
+
+  /**
+   * 勾选列：selectable 显式声明，或存在 batchDelete 权限时强制开启。
+   * 注意「勾选 ≠ 批量删除」：勾选列可能用于导出等其它用途，故独立可配。
+   */
+  const selectable = computed(() => model.value.selectable === true || canBatchDelete.value)
+
+  /** 拖拽排序模式解析：对象式配置，handle/row 两种拖法分开 */
+  const sortableMode = computed<'handle' | 'row' | null>(() =>
+    model.value.sortable === false || model.value.sortable === undefined
+      ? null
+      : model.value.sortable.mode,
+  )
 
   /** 搜索区字段 */
   const searchFields = computed(() => toSearchFields(model.value.fields))
 
-  /** 表格列：排序手柄列 + 业务列 + 操作列 */
+  /** 表格列：拖拽手柄列 + 业务列 + 操作列（均以按钮权限/排序模式驱动出现） */
   const columns = computed<TableColumnsType>(() => [
-    ...(model.value.sortable ? [{ key: 'dragsort', width: 48 }] : []),
+    ...(sortableMode.value === 'handle'
+      ? [{ key: 'dragsort', width: 48, align: 'center' as const }]
+      : []),
     ...toColumns(model.value.fields),
-    ...(editableModel.value ? [{ title: t('modelCrud.action'), key: 'action', width: 140 }] : []),
+    ...(hasRowActions.value ? [{ title: t('modelCrud.action'), key: 'action', width: 140 }] : []),
   ])
 
   /** 字段索引（列 key → FieldDef） */
@@ -188,6 +235,7 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
       }),
       okText: t('modelCrud.delete'),
       cancelText: t('modelCrud.cancel'),
+      centered: true,
       onOk: () => removeOneAndRefresh(Number(record[model.value.rowKey ?? 'id'])),
     })
   }
@@ -206,6 +254,7 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
       content: t('modelCrud.batchDeleteConfirmContent', { count: ids.length }),
       okText: t('modelCrud.batchDelete'),
       cancelText: t('modelCrud.cancel'),
+      centered: true,
       onOk: () => removeManyAndRefresh(ids),
     })
   }
@@ -244,7 +293,17 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
     columns,
     formFields,
     rowKey,
-    editableModel,
+    permissions,
+    selectable,
+    sortableMode,
+    canCreate,
+    canEdit,
+    canDelete,
+    canBatchDelete,
+    canView,
+    canImport,
+    canExport,
+    hasRowActions,
     fieldOf,
     buildParams,
     request,

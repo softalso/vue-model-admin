@@ -1,10 +1,10 @@
 <template>
   <!-- 演示：ModelCrudPage 薄壳默认拼装 + 页面按需覆盖（不影响其余模型页） -->
   <ModelCrudPage :model="productsModel" :api="productsApi">
-    <!-- 1) 工具栏：新增按钮从 scope 取 create 句柄，同时追加业务动作「导出」。
+    <!-- 1) 工具栏：新增按钮从 scope 取 create 句柄 + can-create 权限开关，同时追加业务动作「导出」。
          若不需要自定义，可不写 #toolbar 让默认「新增」按钮自动出现 -->
-    <template #toolbar="{ create, editable }">
-      <a-button v-if="editable" type="primary" size="small" @click="create()">
+    <template #toolbar="{ create, canCreate }">
+      <a-button v-if="canCreate" type="primary" size="small" @click="create()">
         {{ t('modelCrud.add') }}
       </a-button>
       <a-button size="small" @click="onExport">

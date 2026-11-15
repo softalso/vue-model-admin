@@ -41,6 +41,9 @@ export const messages: MessageSchema = {
     batchDeleteConfirmContent: 'Delete the {count} selected records?',
     export: 'Export',
     exportPlaceholder: 'Demo action: wire up the real export API here.',
+    import: 'Import',
+    view: 'View',
+    notImplemented: 'Not implemented yet — coming soon',
     descriptionHint: 'Note: this field is shown on the product detail page, Markdown supported.',
   },
   home: {

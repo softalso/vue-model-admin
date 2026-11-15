@@ -60,7 +60,8 @@ export const usersModel = {
   key: 'users',
   rowKey: 'id',
   fields: [...usersFields],
-  sortable: true,
+  permissions: ['add', 'edit', 'delete', 'view', 'batchDelete'],
+  sortable: { mode: 'handle' },
 } satisfies ModelDef
 
 export const usersApi = createModelApi<UserRow>('/users')
