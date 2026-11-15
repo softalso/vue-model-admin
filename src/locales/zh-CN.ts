@@ -23,6 +23,9 @@ export const messages = {
     batchDeleteSuccess: '已批量删除',
     batchDeleteConfirmTitle: '确认批量删除',
     batchDeleteConfirmContent: '确定要删除选中的 {count} 条记录吗？',
+    export: '导出',
+    exportPlaceholder: '演示动作：真实项目在此接导出接口',
+    descriptionHint: '补充说明：描述字段用于商品详情页展示，支持 Markdown。',
   },
   home: {
     title: 'Vue 3 + TypeScript Starter',

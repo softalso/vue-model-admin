@@ -1,10 +1,10 @@
 /**
- * 字段 kind → 三处渲染的映射（引擎唯一消费点）：
- * 1. 表格列定义（宽度/省略/默认隐藏）
+ * 字段 kind → 两处回调的映射（仅负责「数据契约」，不含模板渲染）：
+ * 1. 表格列定义（宽度/省略/默认隐藏，单元格渲染走 ModelCell.vue）
  * 2. 搜索区控件（ProSearch 的能力：input / select / select-multiple / date-range）
- * 3. 表单控件（ModelCrudPage 模板内按 kind 分支渲染）
  *
- * 新增字段表现 = 扩展 FieldDef.kind 联合类型 + 补这里的映射，所有模型自动受益。
+ * 表单控件由 ModelFormModal.vue 负责（相同 kind 映射），字段可按需用
+ * formProps / formComponent / #field-xxx slot 覆盖，无需改这里。
  */
 import type { TableColumnsType } from 'antdv-next'
 
@@ -63,6 +63,9 @@ export function toColumns(fields: FieldDef[]): TableColumnsType {
     width: columnWidth(field),
     ellipsis: columnEllipsis(field),
     align: field.kind === 'money' || field.kind === 'number' ? 'right' : 'left',
+    // columnProps 全量透传：任意 antdv 列参数（fixed/sorter/filters/render/onCell...）
+    // schema 声明覆盖上面的 kind 默认，无需在此枚举每种参数。
+    ...field.columnProps,
   }))
 }
 
@@ -77,10 +80,14 @@ export function toSearchFields(fields: FieldDef[]): SearchField[] {
   const result: SearchField[] = []
   for (const field of fields) {
     if (!isSearchable(field)) continue
+    // searchOptions 直接并入（span 走顶层、props 展开进 props，其余字段覆盖），
+    // kind 默认 props 先打底 allowClear，字段声明的 props 覆盖之。
+    const { props, ...searchRest } = field.searchOptions ?? {}
     const base: SearchField = {
       field: field.prop,
       label: field.label,
-      props: { allowClear: true },
+      props: { allowClear: true, ...props },
+      ...searchRest,
     }
     switch (field.kind) {
       case 'select':

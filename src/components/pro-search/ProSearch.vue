@@ -39,19 +39,10 @@
 
 <script setup lang="ts">
 import type { FormInstance } from 'antdv-next'
-import {
-  Cascader,
-  DatePicker,
-  Input,
-  Select,
-  TimePicker,
-  TimeRangePicker,
-  TreeSelect,
-} from 'antdv-next'
-import type { Component } from 'vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { resolveControl } from '@/components/pro-controls/map'
 import type { ProSearchExpose, SearchField, SearchOption } from './types'
 
 defineOptions({ name: 'ProSearch' })
@@ -109,19 +100,7 @@ const visibleFields = computed(() => {
 })
 
 // ---- 控件解析 ----------------------------------------------------
-const controlMap: Record<NonNullable<SearchField['type']>, Component> = {
-  input: Input,
-  select: Select,
-  'date-range': DatePicker.RangePicker,
-  cascader: Cascader,
-  'tree-select': TreeSelect,
-  time: TimePicker,
-  'time-range': TimeRangePicker,
-}
-
-function resolveControl(type: SearchField['type']): Component {
-  return controlMap[type ?? 'input']
-}
+// 统一走共享控件解析表（@/components/pro-controls/map），字符串→组件对象单点维护。
 
 // 异步选项（reactive Map 保证模板响应式），select / cascader / tree-select 共用
 const optionStore = reactive(new Map<string, SearchOption[]>())

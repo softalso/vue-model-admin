@@ -15,7 +15,7 @@ export const articlesFields = [
     options: ['技术', '产品', '运营', '公告'].map((c) => ({ label: c, value: c })),
   }),
   textField('summary', '摘要', { kind: 'longtext', hidden: true }),
-  textField('content', '正文', { kind: 'longtext', hidden: true, rows: 6 }),
+  textField('content', '正文', { kind: 'longtext', hidden: true, formProps: { rows: 6 } }),
   textField('cover', '封面图', { kind: 'image', hidden: true }),
   tagField('tags', '标签', [
     { label: '前端', value: '前端', color: 'geekblue' },

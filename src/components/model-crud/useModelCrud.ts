@@ -1,0 +1,264 @@
+/**
+ * 模型 CRUD 引擎逻辑层（推倒重来的核心）：把 ModelCrudPage 里所有 schema 派生与
+ * CRUD 流程搬进 composable，返回完全开放的状态与 handlers。
+ *
+ * 设计边界：本 composable 只负责「数据 + 行为」，不负责「长什么样」。
+ * 页面用 ProCrudPage + ModelCell + ModelFormModal 自由拼装，这里只提供
+ * 默认的 columns / searchFields / request / 表单状态 / 增删改批删流程，
+ * 任何一项都能被调用方覆盖或替换：
+ * - 想改提交逻辑：不调 submitForm，自己发 api（或包一层再调）
+ * - 想改列/搜索区：覆盖 crud.columns / crud.searchFields 后再传入 ProCrudPage
+ * - 想整体重做删除确认：不调 confirmDelete，自己写 modal.confirm
+ *
+ * 协作约定：表单「校验」在 ModelFormModal 内部完成（它持 formRef），校验通过后
+ * 向上 emit('ok')；composable 的 submitForm 只负责「组装 payload + 调 api +
+ * 提示 + 关闭 + 刷新」，二者通过 @ok="() => crud.submitForm()" 衔接，互不感知细节。
+ */
+import { useApp } from '@/composables/app'
+import type { ModelApi } from '@/api/model'
+import type { PageResult } from '@/api/http'
+import type { TableColumnsType } from 'antdv-next'
+import { toColumns, toSearchFields } from '@/models/fields'
+import type { FieldDef, ModelDef } from '@/models/types'
+
+export interface UseModelCrudOptions {
+  model: MaybeRefOrGetter<ModelDef>
+  api: MaybeRefOrGetter<ModelApi<{ id: number }>>
+}
+
+/** 行拖拽代理所需最小形状（与 ProTableExpose 的泛型解耦） */
+export interface TableDragSource {
+  startRowDrag: (record: Record<string, unknown>, event: DragEvent) => void
+}
+
+export interface UseModelCrudReturn {
+  // ---- 派生数据（页面可覆盖后传入 ProCrudPage / ModelFormModal）----
+  searchFields: ComputedRef<ReturnType<typeof toSearchFields>>
+  columns: ComputedRef<TableColumnsType>
+  formFields: ComputedRef<FieldDef[]>
+  rowKey: ComputedRef<string>
+  editableModel: ComputedRef<boolean>
+  fieldOf: (key: string) => FieldDef | undefined
+  // ---- 数据流（ProCrudPage 直接消费）----
+  buildParams: (
+    query: Record<string, unknown>,
+    pageIndex: number,
+    pageSize: number,
+  ) => Record<string, unknown>
+  request: (params: Record<string, unknown>) => Promise<PageResult<Record<string, unknown>>>
+  // ---- 表单状态（ModelFormModal 消费）----
+  formOpen: Ref<boolean>
+  formModel: Record<string, unknown>
+  editingId: Ref<number | null>
+  formSubmitting: Ref<boolean>
+  openCreate: () => void
+  openEdit: (record: Record<string, unknown>) => void
+  /** 提交：组装 payload → api → 提示 → 关闭 → 刷新（校验已由 Modal 完成） */
+  submitForm: () => Promise<void>
+  /** 默认折叠列（hidden 字段），页面可接管初始态 */
+  hiddenKeys: Ref<string[]>
+  // ---- 删除 / 批量删除（默认流程，页面可整体替换）----
+  confirmDelete: (record: Record<string, unknown>) => void
+  confirmBatchDelete: (keys: unknown[] | readonly unknown[]) => void
+  // ---- 钩子接线（composable 不持有组件 ref，刷新/清勾选由页面注入）----
+  bindCrudRef: (handle: { refresh?: () => Promise<void>; clearSelection?: () => void }) => void
+  /** 行拖拽手柄：代理给页面传入的 ProTable 实例 */
+  onHandleDragStart: (
+    record: Record<string, unknown>,
+    event: DragEvent,
+    tableRef?: Ref<TableDragSource | undefined>,
+  ) => void
+}
+
+export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
+  const { t } = useI18n()
+  const { message, modal } = useApp()
+
+  const model = computed(() => toValue(options.model))
+  const api = computed(() => toValue(options.api))
+
+  const editableModel = computed(() => model.value.editableModel !== false)
+  const rowKey = computed(() => model.value.rowKey ?? 'id')
+
+  /** 搜索区字段 */
+  const searchFields = computed(() => toSearchFields(model.value.fields))
+
+  /** 表格列：排序手柄列 + 业务列 + 操作列 */
+  const columns = computed<TableColumnsType>(() => [
+    ...(model.value.sortable ? [{ key: 'dragsort', width: 48 }] : []),
+    ...toColumns(model.value.fields),
+    ...(editableModel.value ? [{ title: t('modelCrud.action'), key: 'action', width: 140 }] : []),
+  ])
+
+  /** 字段索引（列 key → FieldDef） */
+  const fieldsByKey = computed(() => {
+    const map = new Map<string, FieldDef>()
+    for (const f of model.value.fields) map.set(f.prop, f)
+    return map
+  })
+
+  function fieldOf(key: string): FieldDef | undefined {
+    return fieldsByKey.value.get(key)
+  }
+
+  /** 默认折叠列：schema 里 hidden 的字段 */
+  const hiddenKeys = ref<string[]>(model.value.fields.filter((f) => f.hidden).map((f) => f.prop))
+
+  /** 平铺出参：查询条件 + pageIndex/pageSize（对齐 mock 后端契约） */
+  const buildParams = (query: Record<string, unknown>, pageIndex: number, pageSize: number) => ({
+    ...query,
+    pageIndex,
+    pageSize,
+  })
+
+  /** 列表请求：拆行 + 总数 */
+  const request = async (
+    params: Record<string, unknown>,
+  ): Promise<PageResult<Record<string, unknown>>> => {
+    const res = await api.value.list(params)
+    return { rows: res.rows as Record<string, unknown>[], total: res.total }
+  }
+
+  // ---- 表单字段 / 状态 ---------------------------------------------------
+  const formFields = computed(() => model.value.fields.filter((f) => isEditableOf(f)))
+
+  function isEditableOf(field: FieldDef): boolean {
+    // media / json 等不进表单；id 主键不可编辑
+    if (field.kind === 'avatar' || field.kind === 'image' || field.kind === 'json') return false
+    if (field.prop === 'id') return false
+    return field.editable ?? true
+  }
+
+  const formOpen = ref(false)
+  const formSubmitting = ref(false)
+  const editingId = ref<number | null>(null)
+  const formModel = reactive<Record<string, unknown>>({})
+
+  function openCreate() {
+    editingId.value = null
+    clearForm()
+    // 注入字段声明中的 defaultValue（编辑态被行数据覆盖）
+    for (const f of formFields.value) {
+      if (f.defaultValue !== undefined) formModel[f.prop] = f.defaultValue
+    }
+    formOpen.value = true
+  }
+
+  function openEdit(record: Record<string, unknown>) {
+    editingId.value = Number(record[model.value.rowKey ?? 'id'])
+    clearForm()
+    Object.assign(formModel, record)
+    formOpen.value = true
+  }
+
+  function clearForm() {
+    for (const key of Object.keys(formModel)) delete formModel[key]
+  }
+
+  /** 提交：组装 payload（空值归一）→ api → 提示 → 关闭 → 刷新 */
+  async function submitForm(): Promise<void> {
+    formSubmitting.value = true
+    try {
+      // 空值归一：'' / undefined / null 不提交（后端默认值接管）
+      const payload: Record<string, unknown> = {}
+      for (const field of formFields.value) {
+        const v = formModel[field.prop]
+        if (v !== '' && v !== undefined && v !== null) payload[field.prop] = v
+      }
+      if (editingId.value) {
+        await api.value.update(editingId.value, payload)
+        message.success(t('modelCrud.updateSuccess'))
+      } else {
+        await api.value.create(payload)
+        message.success(t('modelCrud.createSuccess'))
+      }
+      formOpen.value = false
+      await refreshTable()
+    } finally {
+      formSubmitting.value = false
+    }
+  }
+
+  // ---- 删除 / 批量删除 --------------------------------------------------
+  function confirmDelete(record: Record<string, unknown>) {
+    modal.confirm({
+      title: t('modelCrud.deleteConfirmTitle'),
+      content: t('modelCrud.deleteConfirmContent', {
+        id: record[model.value.rowKey ?? 'id'],
+      }),
+      okText: t('modelCrud.delete'),
+      cancelText: t('modelCrud.cancel'),
+      onOk: () => removeOneAndRefresh(Number(record[model.value.rowKey ?? 'id'])),
+    })
+  }
+
+  async function removeOneAndRefresh(id: number) {
+    await api.value.remove(id)
+    message.success(t('modelCrud.deleteSuccess'))
+    await refreshTable()
+  }
+
+  function confirmBatchDelete(keys: unknown[] | readonly unknown[]) {
+    const ids = keys.map((k) => Number(k))
+    if (ids.length === 0) return
+    modal.confirm({
+      title: t('modelCrud.batchDeleteConfirmTitle'),
+      content: t('modelCrud.batchDeleteConfirmContent', { count: ids.length }),
+      okText: t('modelCrud.batchDelete'),
+      cancelText: t('modelCrud.cancel'),
+      onOk: () => removeManyAndRefresh(ids),
+    })
+  }
+
+  async function removeManyAndRefresh(ids: number[]) {
+    await api.value.batchRemove(ids)
+    message.success(t('modelCrud.batchDeleteSuccess'))
+    await refreshTable()
+    clearSelection?.()
+  }
+
+  // ---- 钩子接线：刷新 / 清勾选由页面注入（本 composable 不持有任何组件 ref）----
+  let refreshTable: () => Promise<void> = async () => {}
+  let clearSelection: (() => void) | undefined
+
+  function bindCrudRef(handle: { refresh?: () => Promise<void>; clearSelection?: () => void }) {
+    // 包装为 async：页面传入的可选链 ref 调用（crudPageRef.value?.refresh()）可能返回 undefined
+    if (handle.refresh) {
+      const refresh = handle.refresh
+      refreshTable = () => Promise.resolve(refresh())
+    }
+    if (handle.clearSelection) clearSelection = handle.clearSelection
+  }
+
+  /** 行拖拽手柄：代理给页面传入的 ProTable 实例 */
+  function onHandleDragStart(
+    record: Record<string, unknown>,
+    event: DragEvent,
+    tableRef?: Ref<TableDragSource | undefined>,
+  ) {
+    tableRef?.value?.startRowDrag?.(record, event)
+  }
+
+  return {
+    searchFields,
+    columns,
+    formFields,
+    rowKey,
+    editableModel,
+    fieldOf,
+    buildParams,
+    request,
+    formOpen,
+    formModel,
+    editingId,
+    formSubmitting,
+    openCreate,
+    openEdit,
+    submitForm,
+    hiddenKeys,
+    confirmDelete,
+    confirmBatchDelete,
+    bindCrudRef,
+    onHandleDragStart,
+  }
+}

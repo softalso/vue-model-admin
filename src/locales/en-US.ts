@@ -25,6 +25,9 @@ export const messages: MessageSchema = {
     batchDeleteSuccess: 'Batch deleted',
     batchDeleteConfirmTitle: 'Confirm batch delete',
     batchDeleteConfirmContent: 'Delete the {count} selected records?',
+    export: 'Export',
+    exportPlaceholder: 'Demo action: wire up the real export API here.',
+    descriptionHint: 'Note: this field is shown on the product detail page, Markdown supported.',
   },
   home: {
     title: 'Vue 3 + TypeScript Starter',

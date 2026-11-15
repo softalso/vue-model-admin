@@ -46,6 +46,7 @@ declare module 'vue' {
     Base: typeof import('./../src/components/config/base.vue')['default']
     ModelCell: typeof import('./../src/components/model-crud/ModelCell.vue')['default']
     ModelCrudPage: typeof import('./../src/components/model-crud/ModelCrudPage.vue')['default']
+    ModelFormModal: typeof import('./../src/components/model-crud/ModelFormModal.vue')['default']
     ProCrudPage: typeof import('./../src/components/pro-crud/ProCrudPage.vue')['default']
     ProSearch: typeof import('./../src/components/pro-search/ProSearch.vue')['default']
     ProTable: typeof import('./../src/components/pro-table/ProTable.vue')['default']

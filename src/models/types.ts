@@ -1,14 +1,16 @@
 /**
  * 模型 schema 类型系统：一张表的「字段字典」。
  *
- * ModelCrudPage 引擎按 kind 驱动三件事：
- * 1. 表格列渲染（单元格自定义渲染，见 fields.ts 的 makeCellKindMap）
- * 2. 搜索区控件（searchable 字段按 kind 映射控件）
- * 3. 新增/编辑表单控件（editable 字段按 kind 映射控件）
+ * 引擎按 kind 驱动三件事：
+ * 1. 表格列定义（fields.ts 的 toColumns / 单元格渲染走 ModelCell.vue）
+ * 2. 搜索区控件（fields.ts 的 toSearchFields）
+ * 3. 新增/编辑表单控件（ModelFormModal.vue，字段可用 formProps/formComponent/#field-xxx slot 覆盖）
  *
- * 想加一种字段表现：扩展 FieldKind 联合类型 → fields.ts 渲染映射 → 表单映射，
- * 单点改动即对所有模型生效（依赖 antdv-next 组件，用前已过 antdv_info / antdv_demo）。
+ * 想加一种字段表现：扩展 FieldKind 联合类型 → 补 fields.ts 映射 → 补 ModelCell/ModelFormModal 分支，
+ * 或按字段用 formComponent / slot 局部覆盖。
  */
+import type { Rule, TableColumnType } from 'antdv-next'
+import type { SearchField } from '@/components/pro-search/types'
 
 /** 字段表现类型：决定表格单元格、搜索控件、表单控件三处渲染 */
 export type FieldKind =
@@ -68,8 +70,36 @@ export interface FieldDef {
   width?: number
   /** 默认隐藏列（超长/低频字段交列设置面板） */
   hidden?: boolean
-  /** longtext 表单行数 */
-  rows?: number
+  /**
+   * antdv 列参数透传：任意列级配置直接写这里（fixed/sorter/filters/render/onCell/resizable/colSpan...），
+   * 不做枚举透传，schema 声明覆盖 fields.ts 的 kind 默认（width/ellipsis/align）。
+   */
+  columnProps?: Partial<TableColumnType>
+  /**
+   * 搜索区配置（SearchField 契约）：
+   * - span：栅格占位（默认 8，一行 3 个；密集布局给 6/12）
+   * - props：透传给搜索控件的 props（showSearch/placeholder 等）
+   * - 也可覆盖 options/type 等（高级用法），ProSearch 直接消费
+   */
+  searchOptions?: Partial<SearchField>
+  /**
+   * 表单控件 props：透传给按 kind 命中的默认控件。
+   * 常见补充直接写这里：placeholder / maxlength / rows(longtext) / min / max 等。
+   * 兜底自由度交给 ModelFormModal 的字段级 slot / formComponent。
+   */
+  formProps?: Record<string, unknown>
+  /**
+   * 覆盖表单控件，两种写法：
+   * - 组件对象：import { RadioGroup } from 'antdv-next' 后传 RadioGroup
+   * - 字符串短名：'radio-group' / 'switch' / 'input-number' 等（查共享控件表，见
+   *   @/components/pro-controls/map，无需 a- 前缀；未知字符串兜底 input）
+   * 命中后走 <component :is> 动态渲染，formProps 继续生效（选项经 formProps.options 透传）。
+   */
+  formComponent?: string | Component
+  /** 新增弹窗的初始值（编辑时被行数据覆盖） */
+  defaultValue?: unknown
+  /** 新增/编辑弹窗校验规则（追加在 required 之后，antd Rule 形状） */
+  formRules?: Rule[]
 }
 
 /** 一张表（模型）的完整描述：引擎只依赖这个对象渲染页面 */
@@ -88,6 +118,8 @@ export interface ModelDef {
   editableModel?: boolean
   /** 是否开启表格行拖拽排序（纯本地重排当前页，不持久化；控制手柄列与 row-sortable） */
   sortable?: boolean
+  /** 默认每页条数（默认 10，可被页面透传覆盖） */
+  defaultPageSize?: number
   /** 后端列表接口路径（默认 '/' + key） */
   listPath?: string
 }

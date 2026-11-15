@@ -5,14 +5,15 @@
  */
 import type { FieldDef } from './types'
 
-/** 主键：不可编辑、不进搜索 */
-export const idField = (label = 'ID'): FieldDef => ({
+/** 主键：不可编辑、不进搜索。options 可叠加列配置（如固定列 fixed） */
+export const idField = (label = 'ID', options?: Partial<FieldDef>): FieldDef => ({
   prop: 'id',
   label,
   kind: 'number',
   editable: false,
   searchable: false,
   width: 64,
+  ...options,
 })
 
 /** 创建时间：后端默认值，不可编辑、不进搜索 */

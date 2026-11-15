@@ -41,7 +41,7 @@ export const contactsFields = [
   boolField('hasCooperation', '已合作'),
   textField('visitCount', '拜访次数', { kind: 'number', hidden: true }),
   textField('lastContactAt', '最近跟进', { kind: 'datetime', hidden: true }),
-  textField('note', '跟进备注', { kind: 'longtext', hidden: true, rows: 4 }),
+  textField('note', '跟进备注', { kind: 'longtext', hidden: true, formProps: { rows: 4 } }),
   createdAtField(),
 ] as const
 

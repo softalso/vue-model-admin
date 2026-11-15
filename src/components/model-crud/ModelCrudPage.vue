@@ -1,12 +1,27 @@
 <template>
+  <!--
+    ModelCrudPage：模型 CRUD 的默认拼装（薄壳）。数据/行为全在 useModelCrud，
+    本组件只做排布；所有出口都开放，页面按需覆盖：
+      #header         页头（默认 title+desc，整体替换）
+      #toolbar        工具栏（默认仅「新增」，替换/追加按钮）
+      #batch-actions  批量操作栏（默认仅「批删」）
+      #bodyCell       单元格整体接管（完全替代，含 dragsort/action 列，全权负责）
+      #cell-{key}     单列定向覆盖（只改某列渲染，其余列仍走默认）
+      #field-{prop}   表单该字段控件整体替换
+      #form-extra     表单底部追加内容
+    未声明的 props（scroll-y/page-size/bordered 等）经 attrs 透传到 ProCrudPage。
+  -->
   <section class="model-crud-page">
-    <!-- 页头：模型标题 + 说明 -->
-    <div class="mb-4">
-      <h2 class="mb-1 text-2xl font-bold text-ant-primary">{{ model.title }}</h2>
-      <p class="mb-0 text-sm text-ant-text-secondary">{{ model.desc }}</p>
-    </div>
+    <!-- 页头：默认 title+desc，页面可用 #header 整体替换 -->
+    <slot name="header">
+      <div class="mb-4">
+        <h2 class="mb-1 text-2xl font-bold text-ant-primary">{{ model.title }}</h2>
+        <p class="mb-0 text-sm text-ant-text-secondary">{{ model.desc }}</p>
+      </div>
+    </slot>
 
-    <!-- 表格 CRUD 引擎：搜索区 + 表格（勾选/列设置/排序/分页） -->
+    <!-- 表格 CRUD：数据/行为全走 useModelCrud，本组件只负责拼装；
+         页面可任意覆盖 cell-*/toolbar/batch-actions/bodyCell，未声明 attrs 透传 ProCrudPage -->
     <ProCrudPage
       ref="crudPageRef"
       v-model:column-hidden-keys="hiddenKeys"
@@ -15,313 +30,194 @@
       :request="request"
       :build-params="buildParams"
       :row-key="rowKey"
-      :selectable="editableModel"
-      :page-size="10"
+      :selectable="editable"
+      :page-size="model.defaultPageSize ?? 10"
       scroll-y="480"
       bordered
       show-column-settings
-      :column-visibility-settings="{ fixedKeys: ['dragsort', 'action'] }"
+      :column-visibility-settings="{ fixedKeys: fixedColumnKeys }"
       :row-sortable="model.sortable"
       :row-sort-by-handle="model.sortable"
+      v-bind="attrs"
     >
-      <template #toolbar>
-        <a-button v-if="editableModel" type="primary" size="small" @click="openCreate">
-          {{ t('modelCrud.add') }}
-        </a-button>
+      <template #toolbar="scope">
+        <!-- scope 注入 create 句柄：页面覆盖 toolbar 加按钮时仍能触发新增，不必自管 crud ref -->
+        <slot
+          name="toolbar"
+          :selected-keys="scope.selectedKeys"
+          :create="crud.openCreate"
+          :editable="editable"
+        >
+          <a-button v-if="editable" type="primary" size="small" @click="crud.openCreate()">
+            {{ t('modelCrud.add') }}
+          </a-button>
+        </slot>
       </template>
 
-      <template #batch-actions="{ selectedKeys }">
-        <a-button
-          v-if="editableModel"
-          type="primary"
-          size="small"
-          danger
-          @click="confirmBatchDelete(selectedKeys)"
-        >
-          {{ t('modelCrud.batchDelete') }}
-        </a-button>
+      <template #batch-actions="scope">
+        <slot name="batch-actions" v-bind="scope">
+          <a-button
+            v-if="editable && scope.selectedKeys.length"
+            type="primary"
+            size="small"
+            danger
+            @click="crud.confirmBatchDelete(scope.selectedKeys)"
+          >
+            {{ t('modelCrud.batchDelete') }}
+          </a-button>
+        </slot>
       </template>
 
       <template #bodyCell="{ column, record }">
-        <template v-if="column.key === 'dragsort'">
-          <span class="drag-handle" draggable="true" @dragstart="onHandleDragStart(record, $event)">
-            ::
-          </span>
-        </template>
-        <template v-else-if="column.key === 'action'">
-          <a-space>
-            <a-button v-if="editableModel" type="link" size="small" @click="openEdit(record)">
-              {{ t('modelCrud.edit') }}
-            </a-button>
-            <a-button
-              v-if="editableModel"
-              type="link"
-              size="small"
-              danger
-              @click="confirmDelete(record)"
-            >
-              {{ t('modelCrud.delete') }}
-            </a-button>
-          </a-space>
-        </template>
-        <ModelCell
-          v-else-if="fieldOfColumn(String(column.key))"
-          :row="record"
-          :field="fieldOfColumn(String(column.key))!"
-        />
-        <template v-else>{{ record[String(column.key)] }}</template>
+        <!-- 层一：整体接管 slot（页面写 #bodyCell 时完整替换，含 dragsort/action 列，全权负责） -->
+        <slot v-if="hasBodyCellSlot" name="bodyCell" :column="column" :record="record" />
+        <!-- 层二：按列定向 slot（#cell-{columnKey}）+ 默认分支。只覆盖指定列，其余走默认，
+             不丢 dragsort/action/ModelCell 渲染 -->
+        <slot v-else :name="`cell-${String(column.key)}`" :column="column" :record="record">
+          <template v-if="column.key === 'dragsort'">
+            <span class="drag-handle" draggable="true" @dragstart="handleDragStart(record, $event)">
+              ::
+            </span>
+          </template>
+          <template v-else-if="column.key === 'action'">
+            <a-space>
+              <a-button v-if="editable" type="link" size="small" @click="crud.openEdit(record)">
+                {{ t('modelCrud.edit') }}
+              </a-button>
+              <a-button
+                v-if="editable"
+                type="link"
+                size="small"
+                danger
+                @click="crud.confirmDelete(record)"
+              >
+                {{ t('modelCrud.delete') }}
+              </a-button>
+            </a-space>
+          </template>
+          <ModelCell
+            v-else-if="crud.fieldOf(String(column.key))"
+            :row="record"
+            :field="crud.fieldOf(String(column.key))!"
+          />
+          <template v-else>{{ record[String(column.key)] }}</template>
+        </slot>
       </template>
     </ProCrudPage>
 
-    <!-- 新增 / 编辑弹窗：可编辑字段按 kind 渲染控件 -->
-    <a-modal
-      v-model:open="formOpen"
-      :title="editingId ? t('modelCrud.edit') : t('modelCrud.add')"
-      :confirm-loading="formSubmitting"
-      width="640"
-      :destroy-on-hidden="true"
-      centered
-      @ok="onFormSubmit"
+    <!-- 表单弹窗：字段级可被页面 #field-{prop} 覆盖，行为走 crud.submitForm -->
+    <ModelFormModal
+      ref="formModalRef"
+      :open="formOpen"
+      :fields="formFields"
+      :model="formModel"
+      :editing="Boolean(editingId)"
+      :submitting="formSubmitting"
+      @update:open="formOpen = $event"
+      @ok="crud.submitForm"
     >
-      <a-form ref="formRef" :model="formModel" :label-col="{ span: 5 }" layout="horizontal">
-        <a-form-item
-          v-for="field in formFields"
-          :key="field.prop"
-          :name="field.prop"
-          :label="field.label"
-          :rules="
-            field.required ? [{ required: true, message: t('modelCrud.required') }] : undefined
-          "
-        >
-          <!-- 下拉 / 标签多选：共用 a-select（tag 用 multiple） -->
-          <a-select
-            v-if="field.kind === 'select' || field.kind === 'status' || field.kind === 'tag'"
-            v-model:value="formModel[field.prop] as string | number | string[] | undefined"
-            class="w-full"
-            :mode="field.kind === 'tag' ? 'multiple' : undefined"
-            :options="(field.options ?? []) as { label: string; value: string | number }[]"
-            :placeholder="t('modelCrud.pleaseSelect')"
-            allow-clear
-          />
-          <!-- 布尔：开关 -->
-          <a-switch
-            v-else-if="field.kind === 'boolean'"
-            v-model:checked="formModel[field.prop] as boolean | undefined"
-          />
-          <!-- 日期 -->
-          <a-date-picker
-            v-else-if="field.kind === 'date'"
-            v-model:value="formModel[field.prop] as string | undefined"
-            class="w-full"
-            value-format="YYYY-MM-DD"
-          />
-          <!-- 日期时间 -->
-          <a-date-picker
-            v-else-if="field.kind === 'datetime'"
-            v-model:value="formModel[field.prop] as string | undefined"
-            class="w-full"
-            show-time
-            value-format="YYYY-MM-DD HH:mm:ss"
-          />
-          <!-- 数字 / 金额 / 百分比 -->
-          <a-input-number
-            v-else-if="
-              field.kind === 'number' || field.kind === 'money' || field.kind === 'percent'
-            "
-            v-model:value="formModel[field.prop] as number | undefined"
-            class="w-full"
-            :min="field.kind === 'percent' ? 0 : undefined"
-            :max="field.kind === 'percent' ? 100 : undefined"
-            :prefix="field.kind === 'money' ? '¥' : undefined"
-            :suffix="field.kind === 'percent' ? '%' : undefined"
-            :step="field.kind === 'money' || field.kind === 'percent' ? 0.1 : 1"
-          />
-          <!-- 长文本 -->
-          <a-textarea
-            v-else-if="field.kind === 'longtext'"
-            v-model:value="formModel[field.prop] as string | undefined"
-            :rows="field.rows ?? 4"
-            :placeholder="field.label"
-          />
-          <!-- 其余（text / avatar 填写值） -->
-          <a-input
-            v-else
-            v-model:value="formModel[field.prop] as string | undefined"
-            :placeholder="field.label"
-          />
-        </a-form-item>
-      </a-form>
-    </a-modal>
+      <template v-for="name in fieldSlotNames" #[name]="slotProps" :key="name">
+        <slot :name="name" v-bind="slotProps" />
+      </template>
+      <template #extra="extraProps">
+        <slot name="form-extra" v-bind="extraProps" />
+      </template>
+    </ModelFormModal>
   </section>
 </template>
 
 <script setup lang="ts">
-import type { FormInstance } from 'antdv-next'
-
-import { useApp } from '@/composables/app'
 import ProCrudPage, { type ProCrudPageExpose } from '@/components/pro-crud/ProCrudPage.vue'
 import ModelCell from '@/components/model-crud/ModelCell.vue'
-import { toColumns, toSearchFields } from '@/models/fields'
-import type { FieldDef, ModelDef } from '@/models/types'
+import ModelFormModal from '@/components/model-crud/ModelFormModal.vue'
+import { useModelCrud } from '@/components/model-crud/useModelCrud'
 import type { ModelApi } from '@/api/model'
-import type { PageResult } from '@/api/http'
+import type { ModelDef } from '@/models/types'
 
-defineOptions({ name: 'ModelCrudPage' })
+defineOptions({ name: 'ModelCrudPage', inheritAttrs: false })
 
 const props = defineProps<{
   /** 模型 schema（字段字典驱动列/搜索/表单/渲染） */
   model: ModelDef
-  /** 模型 CRUD api（列表/增/改/删/批删/排序） */
+  /** 模型 CRUD api */
   api: ModelApi<{ id: number }>
 }>()
 
+/** 对外暴露：页面 ref 可取到 crud / crudPageRef / formModalRef 手动接管 */
+export interface ModelCrudPageExpose {
+  crud: ReturnType<typeof useModelCrud>
+  crudPageRef: Ref<ProCrudPageExpose | undefined>
+  formModalRef: Ref<InstanceType<typeof ModelFormModal> | undefined>
+}
+
 const { t } = useI18n()
-const { message, modal } = useApp()
+const attrs = useAttrs()
+
+const crud = useModelCrud({ model: () => props.model, api: () => props.api })
 const crudPageRef = ref<ProCrudPageExpose>()
+const formModalRef = ref<InstanceType<typeof ModelFormModal>>()
 
-// props 直通不改写；组件内统一经 service 句柄调用 api 方法
-const service = props.api
+// 解构成顶层 ref 供模板自动解包（项目既有模式，见 useCrudTable 消费方 ProCrudPage）：
+// 直接访问 crud.xxx 是「对象属性访问 ref」，模板不会解包，v-model 还会写引用导致绑定断裂。
+const {
+  searchFields,
+  columns,
+  request,
+  buildParams,
+  rowKey,
+  formFields,
+  formOpen,
+  formModel,
+  editingId,
+  formSubmitting,
+  hiddenKeys,
+} = crud
 
-const editableModel = computed(() => props.model.editableModel !== false)
-const rowKey = computed(() => props.model.rowKey ?? 'id')
+/** 该模型是否可编辑（决定新增/删除按钮显隐，页面可覆盖） */
+const editable = computed(() => crud.editableModel.value)
 
-/** 搜索区字段（kind → ProSearch 控件） */
-const searchFields = computed(() => toSearchFields(props.model.fields))
-
-/** 列：可排序表默认手柄列 + 业务列 + 操作列 */
-const columns = computed(() => [
-  ...(props.model.sortable ? [{ key: 'dragsort', width: 48 }] : []),
-  ...toColumns(props.model.fields),
-  ...(editableModel.value ? [{ title: t('modelCrud.action'), key: 'action', width: 140 }] : []),
-])
-
-/** 字段索引（列 key → FieldDef） */
-const fieldsByKey = computed(() => {
-  const map = new Map<string, FieldDef>()
-  for (const f of props.model.fields) map.set(f.prop, f)
-  return map
+/**
+ * 不允许在列设置面板隐藏的列 key（由模型特性派生，不硬编码初始数组）：
+ * - sortable 模型 → 拖拽手柄列钉住（隐藏后排序入口消失）
+ * - 可编辑模型 → 操作列钉住（编辑/删除是核心交互）
+ * - columnProps.fixed 的字段列钉住（隐藏会导致固定列布局错位）
+ * 与 useModelCrud 的 columns 生成逻辑同源：列存在才钉住。
+ */
+const fixedColumnKeys = computed(() => {
+  const keys: string[] = []
+  if (props.model.sortable) keys.push('dragsort')
+  if (crud.editableModel.value) keys.push('action')
+  for (const field of props.model.fields) if (field.columnProps?.fixed) keys.push(field.prop)
+  return keys
 })
 
-/** 列 key → 字段定义（供 bodyCell 渲染按列取 FieldDef） */
-function fieldOfColumn(key: string): FieldDef | undefined {
-  return fieldsByKey.value.get(key)
+/**
+ * ModelFormModal 字段级 slot 转发：只转发父级实际传入的 #field-{prop}。
+ * 必须过滤——否则为每个字段无脑建空转发 slot，formModal 的 slots[field-x] 恒真，
+ * 永远走空白槽而不是 kind 默认渲染。
+ */
+const fieldSlotNames = computed(() =>
+  formFields.value.map((f) => `field-${f.prop}`).filter((name) => slots[name]),
+)
+
+const slots = useSlots()
+/** 页面是否写了整体 `#bodyCell`（写了则完全接管单元格渲染，跳过分层逻辑） */
+const hasBodyCellSlot = computed(() => Boolean(slots.bodyCell))
+
+/** 行拖拽：代理给内部 ProTable（经由 useModelCrud 的钩子） */
+function handleDragStart(record: Record<string, unknown>, $event: DragEvent) {
+  crud.onHandleDragStart(record, $event, crudPageRef.value?.tableRef)
 }
 
-/** 默认折叠列：schema 里 hidden 的字段（列设置面板可随时打开） */
-const hiddenKeys = ref<string[]>(props.model.fields.filter((f) => f.hidden).map((f) => f.prop))
-
-/** 平铺出参：查询条件 + pageIndex/pageSize（对齐 mock 后端契约） */
-const buildParams = (query: Record<string, unknown>, pageIndex: number, pageSize: number) => ({
-  ...query,
-  pageIndex,
-  pageSize,
-})
-
-/** 列表请求：拆行 + 总数（useCrudTable 白名单解析已可识别 rows/total，这里显式等宽） */
-const request = async (
-  params: Record<string, unknown>,
-): Promise<PageResult<Record<string, unknown>>> => {
-  const res = await service.list(params)
-  return { rows: res.rows as Record<string, unknown>[], total: res.total }
-}
-
-// ---- 新增 / 编辑 ------------------------------------------------------
-const formFields = computed(() => props.model.fields.filter((f) => isEditableOf(f)))
-function isEditableOf(field: FieldDef): boolean {
-  // media / json 等不进表单；id 主键不可编辑
-  if (field.kind === 'avatar' || field.kind === 'image' || field.kind === 'json') return false
-  if (field.prop === 'id') return false
-  return field.editable ?? true
-}
-
-const formOpen = ref(false)
-const formSubmitting = ref(false)
-const editingId = ref<number | null>(null)
-const formModel = reactive<Record<string, unknown>>({})
-const formRef = ref<FormInstance>()
-
-function openCreate() {
-  editingId.value = null
-  clearForm()
-  formOpen.value = true
-}
-
-function openEdit(record: Record<string, unknown>) {
-  editingId.value = Number(record[props.model.rowKey ?? 'id'])
-  clearForm()
-  Object.assign(formModel, record)
-  formOpen.value = true
-}
-
-function clearForm() {
-  for (const key of Object.keys(formModel)) delete formModel[key]
-}
-
-async function onFormSubmit() {
-  await formRef.value?.validateFields()
-  formSubmitting.value = true
-  try {
-    // 空值归一：'' / undefined / null 不提交（后端默认值接管）
-    const payload: Record<string, unknown> = {}
-    for (const field of formFields.value) {
-      const v = formModel[field.prop]
-      if (v !== '' && v !== undefined && v !== null) payload[field.prop] = v
-    }
-    if (editingId.value) {
-      await service.update(editingId.value, payload)
-      message.success(t('modelCrud.updateSuccess'))
-    } else {
-      await service.create(payload)
-      message.success(t('modelCrud.createSuccess'))
-    }
-    formOpen.value = false
+// 把刷新/清勾选钩子注入 composable（其内部不持有组件 ref）
+crud.bindCrudRef({
+  refresh: async () => {
     await crudPageRef.value?.refresh()
-  } finally {
-    formSubmitting.value = false
-  }
-}
+  },
+  clearSelection: () => crudPageRef.value?.clearSelection(),
+})
 
-// ---- 删除 / 批量删除 --------------------------------------------------
-function confirmDelete(record: Record<string, unknown>) {
-  modal.confirm({
-    title: t('modelCrud.deleteConfirmTitle'),
-    content: t('modelCrud.deleteConfirmContent', { id: record[props.model.rowKey ?? 'id'] }),
-    okText: t('modelCrud.delete'),
-    cancelText: t('modelCrud.cancel'),
-    onOk: () => removeOneAndRefresh(Number(record[props.model.rowKey ?? 'id'])),
-  })
-}
-
-async function removeOneAndRefresh(id: number) {
-  await service.remove(id)
-  message.success(t('modelCrud.deleteSuccess'))
-  await crudPageRef.value?.refresh()
-}
-
-function confirmBatchDelete(keys: unknown[] | readonly unknown[]) {
-  const ids = keys.map((k) => Number(k))
-  if (ids.length === 0) return
-  modal.confirm({
-    title: t('modelCrud.batchDeleteConfirmTitle'),
-    content: t('modelCrud.batchDeleteConfirmContent', { count: ids.length }),
-    okText: t('modelCrud.batchDelete'),
-    cancelText: t('modelCrud.cancel'),
-    onOk: () => removeManyAndRefresh(ids),
-  })
-}
-
-async function removeManyAndRefresh(ids: number[]) {
-  await service.batchRemove(ids)
-  message.success(t('modelCrud.batchDeleteSuccess'))
-  await crudPageRef.value?.refresh()
-  crudPageRef.value?.clearSelection()
-}
-
-// ---- 行拖拽排序（纯本地）：ProTable 内部副本重排当前页，不向后端持久化 ----
-// 手柄模式需通知内部记录拖拽源；整行拖由 ProTable 自行处理，无需本页介入。
-function onHandleDragStart(record: Record<string, unknown>, event: DragEvent) {
-  crudPageRef.value?.tableRef?.value?.startRowDrag(record, event)
-}
+defineExpose<ModelCrudPageExpose>({ crud, crudPageRef, formModalRef })
 </script>
 
 <style scoped>
