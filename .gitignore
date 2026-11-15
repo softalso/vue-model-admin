@@ -34,3 +34,6 @@ dist-ssr
 
 # Claude Code 临时 worktree（隔离会话的检查副本，不入版本库）
 .claude/worktrees/
+
+# Mock 运行时写盘数据（dev server 自动生成，不入库）
+mock/data/
