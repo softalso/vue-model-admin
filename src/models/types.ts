@@ -106,10 +106,6 @@ export interface FieldDef {
 export interface ModelDef {
   /** 模型唯一 key（路径 /models/:key 与后端 /api/:key 对齐） */
   key: string
-  /** 页面标题（t() 后传入） */
-  title: string
-  /** 页面一句话说明 */
-  desc: string
   /** 行主键字段（默认 'id'） */
   rowKey?: string
   /** 字段字典（顺序即表格列顺序） */

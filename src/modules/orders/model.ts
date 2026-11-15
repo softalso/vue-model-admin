@@ -51,8 +51,6 @@ export type OrderRow = RowFromFields<typeof ordersFields>
 
 export const ordersModel = {
   key: 'orders',
-  title: '订单管理',
-  desc: '嵌套对象/数组、金额、百分比折扣、多状态流转等复杂字段的 CRUD 演示。',
   rowKey: 'id',
   fields: [...ordersFields],
   sortable: true,

@@ -5,6 +5,20 @@ export const messages = {
     home: '首页',
     about: '关于',
     models: '数据表',
+    trade: '交易域',
+    product: '商品域',
+    collab: '协作域',
+    ops: '运营域',
+  },
+  model: {
+    users: '用户管理',
+    orders: '订单管理',
+    products: '商品管理',
+    contacts: '客户管理',
+    articles: '文章管理',
+    invoices: '发票管理',
+    tasks: '任务管理',
+    logs: '操作日志',
   },
   modelCrud: {
     add: '新增',
@@ -44,12 +58,26 @@ export const messages = {
     commitTip:
       '采用 Conventional Commits：type(scope): subject。commit-msg 由 commitlint 校验，pre-commit 由 lint-staged 执行 ESLint 与 Prettier。',
   },
+  app: {
+    name: 'vue3-ts-starter',
+    tagline: '管理后台',
+  },
   common: {
     langLabel: '语言',
     themeLabel: '主题',
     light: '浅色',
     dark: '深色',
     auto: '跟随系统',
+    collapseMenu: '折叠 / 展开菜单',
+    breadcrumbPlaceholder: '面包屑（二期）',
+    closeTab: '关闭标签页',
+    userMenuLabel: '用户菜单',
+    userMenu: {
+      profile: '个人中心',
+      settings: '偏好设置',
+      logout: '退出登录',
+      logoutPlaceholder: '退出登录（占位，待接入登录体系）',
+    },
   },
   http: {
     businessError: '请求失败',

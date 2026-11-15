@@ -7,6 +7,20 @@ export const messages: MessageSchema = {
     home: 'Home',
     about: 'About',
     models: 'Data Tables',
+    trade: 'Trade',
+    product: 'Products',
+    collab: 'Collaboration',
+    ops: 'Operations',
+  },
+  model: {
+    users: 'Users',
+    orders: 'Orders',
+    products: 'Products',
+    contacts: 'Contacts',
+    articles: 'Articles',
+    invoices: 'Invoices',
+    tasks: 'Tasks',
+    logs: 'Operation Logs',
   },
   modelCrud: {
     add: 'Add',
@@ -46,12 +60,26 @@ export const messages: MessageSchema = {
     commitTip:
       'Conventional Commits: type(scope): subject. commit-msg is validated by commitlint; pre-commit runs ESLint and Prettier via lint-staged.',
   },
+  app: {
+    name: 'vue3-ts-starter',
+    tagline: 'Admin Console',
+  },
   common: {
     langLabel: 'Language',
     themeLabel: 'Theme',
     light: 'Light',
     dark: 'Dark',
     auto: 'Auto',
+    collapseMenu: 'Collapse / expand menu',
+    breadcrumbPlaceholder: 'Breadcrumb (phase 2)',
+    closeTab: 'Close tab',
+    userMenuLabel: 'User menu',
+    userMenu: {
+      profile: 'Profile',
+      settings: 'Preferences',
+      logout: 'Sign out',
+      logoutPlaceholder: 'Sign out (placeholder until auth is wired)',
+    },
   },
   http: {
     businessError: 'Request failed',

@@ -2,64 +2,82 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 /**
  * 数据模型 = 每张业务表一个独立页面（页面与表定义就近放在 src/modules/<表名>/），
- * 路径 /models/<key>。顶层保持极简：/ 与 /about 为脚手架演示页，/models/<key> 为各数据表页面。
+ * 路径 /models/<key>。/ 挂 AdminLayout 作为统一后台壳（左栏菜单 + 右侧内容），
+ * 页面作为其 children；将来登录页等无需壳的页面可平级独立注册。
  */
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
-      name: 'home',
-      component: () => import('../views/HomeView.vue'),
-    },
-    {
-      path: '/about',
-      name: 'about',
-      component: () => import('../views/AboutView.vue'),
-    },
-    {
-      path: '/models',
-      redirect: '/models/users',
-    },
-    {
-      path: '/models/users',
-      name: 'model-users',
-      component: () => import('@/modules/users/UsersView.vue'),
-    },
-    {
-      path: '/models/orders',
-      name: 'model-orders',
-      component: () => import('@/modules/orders/OrdersView.vue'),
-    },
-    {
-      path: '/models/products',
-      name: 'model-products',
-      component: () => import('@/modules/products/ProductsView.vue'),
-    },
-    {
-      path: '/models/contacts',
-      name: 'model-contacts',
-      component: () => import('@/modules/contacts/ContactsView.vue'),
-    },
-    {
-      path: '/models/articles',
-      name: 'model-articles',
-      component: () => import('@/modules/articles/ArticlesView.vue'),
-    },
-    {
-      path: '/models/invoices',
-      name: 'model-invoices',
-      component: () => import('@/modules/invoices/InvoicesView.vue'),
-    },
-    {
-      path: '/models/tasks',
-      name: 'model-tasks',
-      component: () => import('@/modules/tasks/TasksView.vue'),
-    },
-    {
-      path: '/models/logs',
-      name: 'model-logs',
-      component: () => import('@/modules/logs/LogsView.vue'),
+      component: () => import('@/c/layout/AdminLayout.vue'),
+      children: [
+        {
+          path: '',
+          name: 'home',
+          component: () => import('../views/HomeView.vue'),
+          meta: { titleKey: 'nav.home' },
+        },
+        {
+          path: 'about',
+          name: 'about',
+          component: () => import('../views/AboutView.vue'),
+          meta: { titleKey: 'nav.about' },
+        },
+        {
+          path: 'models',
+          redirect: '/models/users',
+          meta: { titleKey: 'nav.models' },
+        },
+        {
+          path: 'models/users',
+          name: 'model-users',
+          component: () => import('@/modules/users/UsersView.vue'),
+          meta: { titleKey: 'model.users' },
+        },
+        {
+          path: 'models/orders',
+          name: 'model-orders',
+          component: () => import('@/modules/orders/OrdersView.vue'),
+          meta: { titleKey: 'model.orders' },
+        },
+        {
+          path: 'models/products',
+          name: 'model-products',
+          component: () => import('@/modules/products/ProductsView.vue'),
+          meta: { titleKey: 'model.products' },
+        },
+        {
+          path: 'models/contacts',
+          name: 'model-contacts',
+          component: () => import('@/modules/contacts/ContactsView.vue'),
+          meta: { titleKey: 'model.contacts' },
+        },
+        {
+          path: 'models/articles',
+          name: 'model-articles',
+          component: () => import('@/modules/articles/ArticlesView.vue'),
+          meta: { titleKey: 'model.articles' },
+        },
+        {
+          path: 'models/invoices',
+          name: 'model-invoices',
+          component: () => import('@/modules/invoices/InvoicesView.vue'),
+          meta: { titleKey: 'model.invoices' },
+        },
+        {
+          path: 'models/tasks',
+          name: 'model-tasks',
+          component: () => import('@/modules/tasks/TasksView.vue'),
+          meta: { titleKey: 'model.tasks' },
+        },
+        {
+          path: 'models/logs',
+          name: 'model-logs',
+          component: () => import('@/modules/logs/LogsView.vue'),
+          meta: { titleKey: 'model.logs' },
+        },
+      ],
     },
   ],
 })

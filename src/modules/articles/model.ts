@@ -44,8 +44,6 @@ export type ArticleRow = RowFromFields<typeof articlesFields>
 
 export const articlesModel = {
   key: 'articles',
-  title: '文章管理',
-  desc: '内容域字段：长文本（正文/摘要）、封面图、浏览/点赞统计、置顶布尔与三态发布。',
   rowKey: 'id',
   fields: [...articlesFields],
 } satisfies ModelDef

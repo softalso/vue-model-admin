@@ -52,8 +52,6 @@ export type TaskRow = RowFromFields<typeof tasksFields>
 
 export const tasksModel = {
   key: 'tasks',
-  title: '任务管理',
-  desc: '进度（百分比）、起止日期、优先级与状态枚举、里程碑布尔、变更记录（嵌套数组）。',
   rowKey: 'id',
   fields: [...tasksFields],
 } satisfies ModelDef

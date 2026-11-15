@@ -42,8 +42,6 @@ export type InvoiceRow = RowFromFields<typeof invoicesFields>
 
 export const invoicesModel = {
   key: 'invoices',
-  title: '发票管理',
-  desc: '财务域字段：金额与税额、税率（百分比）、开票日期、审核流转状态。',
   rowKey: 'id',
   fields: [...invoicesFields],
 } satisfies ModelDef

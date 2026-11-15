@@ -49,8 +49,6 @@ export type ContactRow = RowFromFields<typeof contactsFields>
 
 export const contactsModel = {
   key: 'contacts',
-  title: '客户管理',
-  desc: '客户域字段：头像、等级枚举、合作状态、拜访统计与跟进记录。',
   rowKey: 'id',
   fields: [...contactsFields],
   sortable: true,

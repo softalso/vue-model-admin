@@ -2,7 +2,6 @@
   <!--
     ModelCrudPage：模型 CRUD 的默认拼装（薄壳）。数据/行为全在 useModelCrud，
     本组件只做排布；所有出口都开放，页面按需覆盖：
-      #header         页头（默认 title+desc，整体替换）
       #toolbar        工具栏（默认仅「新增」，替换/追加按钮）
       #batch-actions  批量操作栏（默认仅「批删」）
       #bodyCell       单元格整体接管（完全替代，含 dragsort/action 列，全权负责）
@@ -12,14 +11,7 @@
     未声明的 props（scroll-y/page-size/bordered 等）经 attrs 透传到 ProCrudPage。
   -->
   <section class="model-crud-page">
-    <!-- 页头：默认 title+desc，页面可用 #header 整体替换 -->
-    <slot name="header">
-      <div class="mb-4">
-        <h2 class="mb-1 text-2xl font-bold text-ant-primary">{{ model.title }}</h2>
-        <p class="mb-0 text-sm text-ant-text-secondary">{{ model.desc }}</p>
-      </div>
-    </slot>
-
+    <!-- 页头标题由二期面包屑承担（路由 meta.titleKey → t()），不再在页内渲染 title/desc -->
     <!-- 表格 CRUD：数据/行为全走 useModelCrud，本组件只负责拼装；
          页面可任意覆盖 cell-*/toolbar/batch-actions/bodyCell，未声明 attrs 透传 ProCrudPage -->
     <ProCrudPage

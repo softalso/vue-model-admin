@@ -58,8 +58,6 @@ export type UserRow = RowFromFields<typeof usersFields>
 
 export const usersModel = {
   key: 'users',
-  title: '用户管理',
-  desc: '覆盖字符串/金额/枚举/标签/布尔/日期/日期时间/头像等字段的典型主数据。',
   rowKey: 'id',
   fields: [...usersFields],
   sortable: true,

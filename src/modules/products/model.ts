@@ -83,8 +83,6 @@ export type ProductRow = RowFromFields<typeof productsFields>
 
 export const productsModel = {
   key: 'products',
-  title: '商品管理',
-  desc: '价格/库存/图片/评分（百分比）/规格（嵌套）等商品域字段。',
   rowKey: 'id',
   fields: [...productsFields],
   sortable: true,

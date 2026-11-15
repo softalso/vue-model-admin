@@ -24,6 +24,7 @@
     "prepare": "husky"
   },
   "dependencies": {
+    "@ant-design/icons-vue": "^7.0.1",
     "@vueuse/core": "^14.4.0",
     "antdv-next": "^1.8.1",
     "axios": "^1.21.1",
