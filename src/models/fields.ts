@@ -4,11 +4,12 @@
  * 2. 搜索区控件（ProSearch 的能力：input / select / select-multiple / date-range）
  *
  * 表单控件由 ModelFormModal.vue 负责（相同 kind 映射），字段可按需用
- * formProps / formComponent / #field-xxx slot 覆盖，无需改这里。
+ * formOptions / #field-xxx slot 覆盖，无需改这里。
  */
 import type { TableColumnsType } from 'antdv-next'
 
 import type { SearchField } from '@/c/pro-search/types'
+import { loadedOptions, resolveFieldOptions } from './options'
 import type { FieldDef, FieldKind } from './types'
 
 /** 不参与搜索的 kind */
@@ -80,19 +81,31 @@ export function toSearchFields(fields: FieldDef[]): SearchField[] {
   const result: SearchField[] = []
   for (const field of fields) {
     if (!isSearchable(field)) continue
-    // searchOptions 直接并入（span 走顶层、props 展开进 props，其余字段覆盖），
+    // searchOptions 直接并入（span 走顶层、props 展开进 props、type/request 等其余字段覆盖），
     // kind 默认 props 先打底 allowClear，字段声明的 props 覆盖之。
-    const { props, ...searchRest } = field.searchOptions ?? {}
+    const { props, type: explicitType, ...searchRest } = field.searchOptions ?? {}
     const base: SearchField = {
       field: field.prop,
       label: field.label,
+      type: explicitType,
       props: { allowClear: true, ...props },
       ...searchRest,
     }
+    // 远程选项统一源注入：字段声明了 optionsRequest（且搜索层没给独立的 searchOptions.request），
+    // 就合成一个 request，走共享解析层（一次拉取、表单/表格同读一份数据）。
+    // searchOptions.request 显式存在时优先，即"搜索层专用逃生口"。
+    if (!base.request && field.optionsRequest) {
+      base.request = () => {
+        const p = resolveFieldOptions(field)
+        return p ? p.then(() => loadedOptions(field) ?? []) : Promise.resolve([])
+      }
+    }
     switch (field.kind) {
+      // searchOptions.type 显式声明时优先（例如 text 字段也想用 tree-select/cascader 搜索；
+      // 若字段本就直接声明 type，??= 不会覆盖）
       case 'select':
       case 'status':
-        base.type = 'select'
+        base.type ??= 'select'
         base.options = field.options ?? []
         break
       case 'tag':
@@ -118,7 +131,7 @@ export function toSearchFields(fields: FieldDef[]): SearchField[] {
       case 'number':
       case 'money':
       case 'percent':
-        base.type = 'input'
+        base.type ??= 'input'
         base.props = {
           ...base.props,
           placeholder: field.label,
@@ -126,7 +139,7 @@ export function toSearchFields(fields: FieldDef[]): SearchField[] {
         }
         break
       default:
-        base.type = 'input'
+        base.type ??= 'input'
         base.placeholder = field.label
         break
     }

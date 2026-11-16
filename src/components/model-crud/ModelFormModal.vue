@@ -32,15 +32,15 @@
           :model="model"
         ></slot>
 
-        <!-- 通道二：formComponent 覆盖控件（声明式换件）。
-             formComponent 可以是组件对象（import 后传入）或字符串短名（如 'radio-group'，
+        <!-- 通道二：formOptions.formComponent 覆盖控件（声明式换件）。
+             可以是组件对象（import 后传入）或字符串短名（如 'radio-group' / 'tree-select'，
              经 resolveFormComponent 查共享控件表） -->
         <component
           :is="resolvedFormComponent(field)"
-          v-else-if="field.formComponent"
+          v-else-if="field.formOptions?.formComponent"
           v-model:value="model[field.prop] as string | number | boolean | string[] | undefined"
           class="w-full"
-          v-bind="field.formProps"
+          v-bind="mergedFormProps(field)"
         />
 
         <!-- 通道三：默认按 kind 渲染 -->
@@ -49,22 +49,22 @@
           v-model:value="model[field.prop] as string | number | string[] | undefined"
           class="w-full"
           :mode="field.kind === 'tag' ? 'multiple' : undefined"
-          :options="(field.options ?? []) as { label: string; value: string | number }[]"
+          :options="selectOptions(field)"
           :placeholder="t('modelCrud.pleaseSelect')"
           allow-clear
-          v-bind="field.formProps"
+          v-bind="formPropsFrom(field)"
         />
         <a-switch
           v-else-if="field.kind === 'boolean'"
           v-model:checked="model[field.prop] as boolean | undefined"
-          v-bind="field.formProps"
+          v-bind="formPropsFrom(field)"
         />
         <a-date-picker
           v-else-if="field.kind === 'date'"
           v-model:value="model[field.prop] as string | undefined"
           class="w-full"
           value-format="YYYY-MM-DD"
-          v-bind="field.formProps"
+          v-bind="formPropsFrom(field)"
         />
         <a-date-picker
           v-else-if="field.kind === 'datetime'"
@@ -72,7 +72,7 @@
           class="w-full"
           show-time
           value-format="YYYY-MM-DD HH:mm:ss"
-          v-bind="field.formProps"
+          v-bind="formPropsFrom(field)"
         />
         <a-input-number
           v-else-if="field.kind === 'number' || field.kind === 'money' || field.kind === 'percent'"
@@ -83,20 +83,20 @@
           :prefix="field.kind === 'money' ? '¥' : undefined"
           :suffix="field.kind === 'percent' ? '%' : undefined"
           :step="field.kind === 'money' || field.kind === 'percent' ? 0.1 : 1"
-          v-bind="field.formProps"
+          v-bind="formPropsFrom(field)"
         />
         <a-textarea
           v-else-if="field.kind === 'longtext'"
           v-model:value="model[field.prop] as string | undefined"
           :rows="4"
           :placeholder="field.label"
-          v-bind="field.formProps"
+          v-bind="formPropsFrom(field)"
         />
         <a-input
           v-else
           v-model:value="model[field.prop] as string | undefined"
           :placeholder="field.label"
-          v-bind="field.formProps"
+          v-bind="formPropsFrom(field)"
         />
       </a-form-item>
     </a-form>
@@ -117,11 +117,12 @@
 <script setup lang="ts">
 import type { FormInstance, Rule } from 'antdv-next'
 import { resolveFormComponent } from '@/c/pro-controls/map'
-import type { FieldDef } from '@/models/types'
+import { loadedFormOptions, preloadFieldOptions } from '@/models/options'
+import type { FieldDef, ModelOption } from '@/models/types'
 
 defineOptions({ name: 'ModelFormModal' })
 
-defineProps<{
+const props = defineProps<{
   open: boolean
   /** 可编辑字段（useModelCrud.formFields 默认，可自定义传入） */
   fields: FieldDef[]
@@ -144,13 +145,56 @@ const { t } = useI18n()
 const slots = useSlots()
 const formRef = ref<FormInstance>()
 
+// ---- 远程选项：表单层优先级 = formOptions.request 专属源 > optionsRequest 统一源 > 静态 ------
+// 弹窗挂载（或字段变化）时预拉一次；拉取只会发生一次（resolveFormOptions / resolveFieldOptions
+// 按 key 合并并发、命中缓存短路），这里只是"提前把字典备好"。
+watch(
+  () => props.fields,
+  (fields) => preloadFieldOptions(fields),
+  { deep: true, immediate: true },
+)
+
+/** 默认 select/status/tag 通道的选项：formOptions.request 专属源 > optionsRequest 统一源 > 静态 options */
+function selectOptions(field: FieldDef): ModelOption[] {
+  return (loadedFormOptions(field) ??
+    field.formOptions?.options ??
+    field.options ??
+    []) as ModelOption[]
+}
+
+/** 默认/换装控件的 props：取 formOptions.props（即原 formProps 的位置） */
+function formPropsFrom(field: FieldDef): Record<string, unknown> {
+  return field.formOptions?.props ?? {}
+}
+
 /**
- * 解析 formComponent 为组件对象：
+ * formComponent 通道的合并 props：控件事项 props 来自 formOptions.props，
+ * 已加载选项按控件类型进数据入口——select / radio-group 走 options，tree-select 走
+ * treeData + fieldNames（与 ProSearch 对树形控件的映射一致）。加载前保持 props 原值。
+ */
+function mergedFormProps(field: FieldDef): Record<string, unknown> {
+  const merged = { ...(field.formOptions?.props ?? {}) }
+  const opts = loadedFormOptions(field) ?? field.formOptions?.options
+  if (!opts) return merged
+  if (field.formOptions?.formComponent === 'tree-select') {
+    merged.treeData = opts
+    merged.fieldNames ??= { label: 'label', value: 'value', children: 'children' }
+    merged.showSearch ??= true
+    merged.treeNodeFilterProp ??= 'label'
+    merged.allowClear ??= true
+  } else {
+    merged.options = opts
+  }
+  return merged
+}
+
+/**
+ * 解析 formOptions.formComponent 为组件对象：
  * - 组件对象（函数/defineComponent）→ 原样
- * - 字符串短名（如 'radio-group'）→ 查共享控件表，未知兜底 Input
+ * - 字符串短名（如 'radio-group' / 'tree-select'）→ 查共享控件表，未知兜底 Input
  */
 function resolvedFormComponent(field: FieldDef) {
-  return resolveFormComponent(field.formComponent)
+  return resolveFormComponent(field.formOptions?.formComponent)
 }
 
 /** 字段规则：required + 字段自定义 formRules 合并 */

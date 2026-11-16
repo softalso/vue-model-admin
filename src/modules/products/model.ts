@@ -4,6 +4,7 @@
 import { createModelApi } from '@/api/model'
 import { createdAtField, idField, tagField, textField } from '@/models/common'
 import type { ModelDef, RowFromFields } from '@/models/types'
+import { fetchProductCategories, fetchProductCategoryTree } from './productOptions'
 
 const CATEGORIES = ['食品饮料', '家用电器', '数码配件', '美妆个护', '图书文娱'].map((c) => ({
   label: c,
@@ -15,28 +16,49 @@ export const productsFields = [
   idField('ID', { columnProps: { fixed: 'left' } }),
   textField('name', '商品名称', {
     required: true,
-    // 表单配置演示：控件 props 透传（placeholder）+ 自定义校验（长度上限）
-    formProps: { placeholder: '请输入商品名称', maxlength: 30 },
+    // 表单层配置演示：控件 props 走 formOptions.props（placeholder + 长度上限）
+    formOptions: { props: { placeholder: '请输入商品名称', maxlength: 30 } },
     formRules: [{ min: 2, max: 30, message: '名称长度需在 2-30 之间' }],
   }),
   textField('category', '品类', {
     kind: 'select',
     width: 110,
     options: CATEGORIES,
-    // 搜索配置演示：该字段占 6 格，打开远程可搜索（filterOption）
+    // 远程选项统一源演示：字段级声明一次，搜索 / 表单 / 表格三处共享同一份数据，接口只打一次。
+    // 本地 options 仅作为"统一源未返回时"的后备（表格标签/表单回显）。
+    optionsRequest: { key: 'product-categories', fetcher: fetchProductCategories },
     searchOptions: {
       span: 6,
+      props: { showSearch: true },
+    },
+    // 表单层配置演示：formOptions.formComponent 用字符串短名换 radio 单选组，
+    // props.options 兜底静态选项（统一源加载后 mergedFormProps 会用远程结果覆盖它）
+    formOptions: {
+      formComponent: 'radio-group',
+      props: { options: CATEGORIES },
+    },
+  }),
+  // 远程选项统一源 + 双层 tree-select 演示：brand 表格列仍是文本，但编辑弹框用
+  // formOptions 换成树形选择、搜索区用 searchOptions 也换成树形选择，两者共享统一源。
+  // 注意：kind 保持 text（表格单元格渲染不受影响），控件形态只由各层配置驱动。
+  textField('brand', '品牌', {
+    width: 100,
+    optionsRequest: { key: 'product-category-tree', fetcher: fetchProductCategoryTree },
+    formOptions: {
+      formComponent: 'tree-select',
+      props: { placeholder: '请选择品类 / 品牌' },
+    },
+    searchOptions: {
+      span: 8,
+      type: 'tree-select',
       props: {
+        placeholder: '请选择品类 / 品牌',
         showSearch: true,
-        filterOption: (input: string, option: unknown) =>
-          String((option as { value: string }).value).includes(input),
+        treeDefaultExpandAll: true,
+        treeNodeFilterProp: 'label',
       },
     },
-    // 表单配置演示：formComponent 用字符串短名（select→radio 单选组），选项经 formProps.options 透传
-    formComponent: 'radio-group',
-    formProps: { options: CATEGORIES },
   }),
-  textField('brand', '品牌', { width: 100 }),
   textField('sku', 'SKU', { width: 130 }),
   // 列配置演示：表头可排序（columnProps.sorter）；表单校验价格 0-999999
   textField('price', '售价', {
@@ -74,7 +96,11 @@ export const productsFields = [
     { label: '限时折扣', value: '限时折扣', color: 'orange' },
   ]),
   textField('attributes', '规格参数', { kind: 'json', editable: false, hidden: true }),
-  textField('description', '商品描述', { kind: 'longtext', hidden: true, formProps: { rows: 4 } }),
+  textField('description', '商品描述', {
+    kind: 'longtext',
+    hidden: true,
+    formOptions: { props: { rows: 4 } },
+  }),
   textField('publishedAt', '上架时间', { kind: 'datetime', editable: false, hidden: true }),
   createdAtField(),
 ] as const

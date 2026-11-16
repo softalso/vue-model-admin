@@ -161,7 +161,14 @@ async function loadMissingOptions(fields: SearchField[]) {
       !optionStore.has(f.field),
   )
   await Promise.all(
-    pendings.map((f) => f.request!().then((opts) => optionStore.set(f.field, opts))),
+    pendings.map(async (f) => {
+      try {
+        optionStore.set(f.field, await f.request!())
+      } catch {
+        // 失败提示已由 axios 拦截器统一处理（src/api/http.ts），这里兜住避免 unhandled rejection；
+        // 不写 optionStore，后续需重新挂载/字段变化才会触发重试
+      }
+    }),
   )
 }
 

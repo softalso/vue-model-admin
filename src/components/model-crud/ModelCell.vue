@@ -25,7 +25,7 @@
   </template>
 
   <!-- status：语义色 tag（value → label 经 options 映射） -->
-  <a-tag v-else-if="field.kind === 'status'" :color="statusColorFor(field, rawValue)">
+  <a-tag v-else-if="field.kind === 'status'" :color="statusColorFor(rawValue)">
     {{ displayText }}
   </a-tag>
 
@@ -47,8 +47,9 @@
 </template>
 
 <script setup lang="ts">
-import type { FieldDef } from '@/models/types'
+import type { FieldDef, SearchOption } from '@/models/types'
 import { statusColor } from '@/models/fields'
+import { loadedOptions, resolveFieldOptions } from '@/models/options'
 
 defineOptions({ name: 'ModelCell' })
 
@@ -77,14 +78,28 @@ const jsonSnippet = computed(() =>
   jsonText.value.length > 60 ? `${jsonText.value.slice(0, 60)}…` : jsonText.value,
 )
 
+/**
+ * 标签映射选项：远程统一源（optionsRequest 已加载）优先，退而求其次才用静态 field.options。
+ * 读 optionStore 是响应式的——统一源加载完成后自动刷新，单元格称号从"原值"平滑变为"标签"。
+ * 这里同时幂等触发加载（命中缓存短路，不会重复请求）。
+ */
+const labelOptions = computed<SearchOption[] | undefined>(
+  () => loadedOptions(props.field) ?? (props.field.options as SearchOption[] | undefined),
+)
+watchEffect(() => {
+  void resolveFieldOptions(props.field)
+})
+
 /** select/status：把存储值映射为可读标签（options.label），找不到就原样返回 */
 const displayText = computed(() => {
-  const opt = props.field.options?.find((o) => String(o.value) === String(rawValue.value))
+  const opt = labelOptions.value?.find((o) => String(o.value) === String(rawValue.value))
   return opt?.label ?? textValue.value
 })
 
-/** status：优先使用 options.color，否则按值语义自动推断 */
-function statusColorFor(field: FieldDef, value: unknown): string {
-  return field.options?.find((o) => String(o.value) === String(value))?.color ?? statusColor(value)
+/** status：优先使用 options 里的 color（统一源/静态都行），没有才按值语义自动推断 */
+function statusColorFor(value: unknown): string {
+  const match = labelOptions.value?.find((o) => String(o.value) === String(value))
+  const color = match && 'color' in match ? (match as { color?: string }).color : undefined
+  return color ?? statusColor(value)
 }
 </script>

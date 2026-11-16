@@ -7,7 +7,7 @@
  *
  * 两处消费：
  * - ProSearch 的 resolveControl：按 SearchField.type 查抽象 key（input/select/...）
- * - ModelFormModal 的 formComponent：按组件名查（'radio-group'/'switch'/...）
+ * - ModelFormModal 的 formOptions.formComponent：按组件名查（'radio-group'/'switch'/...）
  *
  * 规则：key 不含 a- 前缀（antdv 内部名），编译器按需引入，新增控件在此单点扩容。
  */
@@ -39,7 +39,7 @@ export const searchControlMap: Record<string, Component> = {
   'time-range': TimeRangePicker,
 }
 
-/** 表单控件：key 用 antdv 组件短名（无 a- 前缀），供 ModelFormModal.formComponent 字符串命中 */
+/** 表单控件：key 用 antdv 组件短名（无 a- 前缀），供 ModelFormModal 的 formOptions.formComponent 字符串命中 */
 export const formControlMap: Record<string, Component> = {
   checkbox: CheckboxGroup,
   'input-number': InputNumber,

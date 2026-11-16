@@ -15,7 +15,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { fileURLToPath } from 'node:url'
 
 import { JsonDb, NotFoundError, openTable } from './db.ts'
-import type { ApiResponse } from './types.ts'
+import type { ApiResponse, SearchOption } from './types.ts'
 import {
   seedArticles,
   seedContacts,
@@ -330,6 +330,83 @@ function isReadonlyForbidden(method: string, readonlyTable: boolean): boolean {
   return readonlyTable && method !== 'GET'
 }
 
+/** 简单延迟：只有 options 接口用它模拟网络往返，让前端下拉 loading 可见 */
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+/** 商品页远程选项的静态字典（品类/品牌），树形接口从实盘行数据分组派生 */
+const PRODUCT_CATEGORIES = ['食品饮料', '家用电器', '数码配件', '美妆个护', '图书文娱'] as const
+const PRODUCT_BRANDS = ['果丰', '青禾', '极数', '云裳', '阅享', '能量'] as const
+
+/**
+ * 处理 /api/<table>/options/<name> 远程选项请求（ProSearch 的 request() 消费）。
+ * 选项的 value 与业务行字段等值（如品牌选项 value='果丰'），保证选中后能直接作为
+ * 查询参数命中列表精确过滤。
+ * 目前仅 products 演示三例：
+ * - categories      扁平 select（品类）
+ * - brands          扁平 select（品牌）
+ * - category-tree   二级树（品类 → 品类下真实品牌），供 tree-select / cascader
+ */
+async function handleOptions(res: ServerResponse, key: TableKey, name: string): Promise<void> {
+  await sleep(250) // 模拟网络往返
+  if (key !== 'products') throw new HttpError(404, `表 ${key} 暂未提供远程选项`)
+
+  const rows = (await TABLES.products.list()) as Row[]
+  let data: SearchOption[] = []
+
+  if (name === 'categories') {
+    data = PRODUCT_CATEGORIES.map((label) => ({ label, value: label }))
+  } else if (name === 'brands') {
+    data = PRODUCT_BRANDS.map((label) => ({ label, value: label }))
+  } else if (name === 'category-tree') {
+    // 二级树：品类为父节点，叶子是品牌。
+    // 注意：同一品牌可能跨多个品类上架（种子按 i%6 轮转品牌），而 antd tree 要求
+    // value/key 在整棵树内唯一，重复就会告警（"Same value exist in the tree"）。
+    // 因此每个品牌只挂在其「主打品类」下一次（该品牌商品数最多的品类），
+    // 叶子 value 仍与行 brand 等值——选中后 brand=<品牌> 精确过滤，跨品类命中该品牌全部商品。
+    const categoryBrandCount = new Map<string, Map<string, number>>()
+    for (const row of rows) {
+      const category = String((row as { category?: string }).category ?? '')
+      const brand = String((row as { brand?: string }).brand ?? '')
+      if (!category || !brand) continue
+      const byBrand = categoryBrandCount.get(category) ?? new Map<string, number>()
+      byBrand.set(brand, (byBrand.get(brand) ?? 0) + 1)
+      categoryBrandCount.set(category, byBrand)
+    }
+    // brand → 主打品类：取出现数量最多的品类（并列时取第一个遇到的，保证稳定）
+    const brandPrimaryCategory = new Map<string, string>()
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i] as { category?: string; brand?: string }
+      if (!row.category || !row.brand) continue
+      const best = brandPrimaryCategory.get(row.brand)
+      const got = categoryBrandCount.get(row.category)?.get(row.brand) ?? 0
+      const bestGot = best ? (categoryBrandCount.get(best)?.get(row.brand) ?? 0) : -1
+      if (got > bestGot) brandPrimaryCategory.set(row.brand, row.category)
+    }
+    // 按主打品类分组，保证每个品牌只出现一次
+    const byPrimaryCategory = new Map<string, Set<string>>()
+    for (const [brand, category] of brandPrimaryCategory) {
+      if (!byPrimaryCategory.has(category)) byPrimaryCategory.set(category, new Set())
+      byPrimaryCategory.get(category)!.add(brand)
+    }
+    data = [...byPrimaryCategory.entries()].map(([category, brands]) => ({
+      label: category,
+      value: category,
+      children: [...brands].map((brand) => ({ label: brand, value: brand })),
+    }))
+  } else {
+    throw new HttpError(404, `未知选项：${name}`)
+  }
+
+  send(res, 200, { code: 0, message: 'ok', data })
+}
+
+/** 远程选项路由是否命中：/api/<table>/options/<name>（三段式，落到通用 CRUD 之前拦截） */
+function isOptionsPath(segments: readonly string[]): boolean {
+  return segments.length === 4 && segments[2] === 'options'
+}
+
 /**
  * 插件入口：把 /api 前缀请求分发到各表。返回 true 表示已消费（含错误响应），
  * 返回 false 表示不属于 mock 路由（交给下个中间件）。
@@ -338,6 +415,17 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
   const url = new URL(req.url ?? '/', 'http://localhost')
   const segments = url.pathname.split('/').filter(Boolean)
   if (segments[0] !== 'api' || segments.length < 2) return false
+
+  // 业务表选项接口优先：/api/products/options/categories 等，不落入通用 CRUD 的集合/行处理
+  if (isOptionsPath(segments)) {
+    const key = segments[1] as TableKey
+    if (!(key in TABLES)) {
+      send(res, 404, { code: 404, message: `未知资源：${segments[1]}` })
+      return true
+    }
+    await run(res, () => handleOptions(res, key, segments[3]))
+    return true
+  }
 
   const key = segments[1] as TableKey
   if (!(key in TABLES)) {

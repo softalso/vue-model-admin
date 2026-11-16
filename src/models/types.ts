@@ -4,10 +4,10 @@
  * 引擎按 kind 驱动三件事：
  * 1. 表格列定义（fields.ts 的 toColumns / 单元格渲染走 ModelCell.vue）
  * 2. 搜索区控件（fields.ts 的 toSearchFields）
- * 3. 新增/编辑表单控件（ModelFormModal.vue，字段可用 formProps/formComponent/#field-xxx slot 覆盖）
+ * 3. 新增/编辑表单控件（ModelFormModal.vue，字段可用 formOptions.slot / #field-xxx slot 覆盖）
  *
  * 想加一种字段表现：扩展 FieldKind 联合类型 → 补 fields.ts 映射 → 补 ModelCell/ModelFormModal 分支，
- * 或按字段用 formComponent / slot 局部覆盖。
+ * 或按字段用 formOptions / slot 局部覆盖。
  */
 import type { Rule, TableColumnType } from 'antdv-next'
 import type { SearchField } from '@/c/pro-search/types'
@@ -50,6 +50,39 @@ export interface ModelOption {
   color?: string
 }
 
+/** 下拉/树形选项形状（与 pro-search 的 SearchOption 同形；models 层持有一份，不依赖组件层） */
+export interface SearchOption {
+  label: string
+  value: string | number
+  children?: SearchOption[]
+}
+
+/**
+ * 远程选项声明（统一源）：key 是选项集唯一标识，fetcher 拉出 SearchOption[]。
+ * 搜索区 / 表单 / 表格三处共用同一份结果，接口只打一次（见 models/options.ts 解析层）。
+ */
+export interface OptionsRequest {
+  /** 选项集唯一标识：同一 key 一次拉取、处处共享 */
+  key: string
+  /** 拉取函数（返回 { label, value, children? }[]） */
+  fetcher: () => Promise<SearchOption[]>
+}
+
+/**
+ * 表单层配置（原 formProps + formComponent 的收敛入口，并补充表单专属数据源）：
+ * 三层对称设计——搜索层用 searchOptions、表单层用 formOptions、共享数据用 optionsRequest。
+ */
+export interface FormOptions {
+  /** 覆盖表单控件：组件对象，或字符串短名（'radio-group'/'switch'/'tree-select' 等，查共享控件表） */
+  formComponent?: string | Component
+  /** 控件 props（placeholder / rows / min / max / options 等），等于原 formProps */
+  props?: Record<string, unknown>
+  /** 表单层专属远程源：优先于字段级 optionsRequest，仅表单消费，表单打开时拉取 */
+  request?: () => Promise<SearchOption[]>
+  /** 表单层静态选项：优先于字段级 optionsRequest 的已加载结果 */
+  options?: ModelOption[]
+}
+
 /** 字段定义 */
 export interface FieldDef {
   /** 行字段名（行对象 key / 表单 model key） */
@@ -79,23 +112,29 @@ export interface FieldDef {
    * 搜索区配置（SearchField 契约）：
    * - span：栅格占位（默认 8，一行 3 个；密集布局给 6/12）
    * - props：透传给搜索控件的 props（showSearch/placeholder 等）
-   * - 也可覆盖 options/type 等（高级用法），ProSearch 直接消费
+   * - 也可覆盖 options/type/request 等（高级用法），ProSearch 直接消费。
+   *   注意：searchOptions.request 是"搜索层专属"的数据源入口，优先于本字段的 optionsRequest；
+   *   正常场景直接配 optionsRequest 让搜索/表单/表格共享即可。
    */
   searchOptions?: Partial<SearchField>
   /**
-   * 表单控件 props：透传给按 kind 命中的默认控件。
-   * 常见补充直接写这里：placeholder / maxlength / rows(longtext) / min / max 等。
-   * 兜底自由度交给 ModelFormModal 的字段级 slot / formComponent。
+   * 远程选项（统一源，推荐）：声明一次，搜索区 / 表单 / 表格单元格三处共享同一份数据，
+   * 接口只打一次（见 models/options.ts 的解析层）。示例：
+   *   optionsRequest: { key: 'product-categories', fetcher: fetchProductCategories }
+   * 优先级：各层专属入口（searchOptions.request / formOptions.request）优先于本统一源；
+   * 静态 options 是本统一源未加载时的兜底。
    */
-  formProps?: Record<string, unknown>
+  optionsRequest?: OptionsRequest
   /**
-   * 覆盖表单控件，两种写法：
-   * - 组件对象：import { RadioGroup } from 'antdv-next' 后传 RadioGroup
-   * - 字符串短名：'radio-group' / 'switch' / 'input-number' 等（查共享控件表，见
-   *   @/c/pro-controls/map，无需 a- 前缀；未知字符串兜底 input）
-   * 命中后走 <component :is> 动态渲染，formProps 继续生效（选项经 formProps.options 透传）。
+   * 表单层配置（与 searchOptions 对称的独立入口）：
+   * - formComponent：覆盖表单控件（组件对象或字符串短名，见共享控件表）
+   * - props：控件 props（placeholder / rows / min / max / options 等，等于原 formProps）
+   * - request：表单层专属远程源，优先于字段级 optionsRequest；表单打开时拉取，
+   *   适合做"随表单状态变化的选项"（如级联筛选）
+   * - options：表单层静态选项，优先于字段级 optionsRequest 的已加载结果
+   * 都不配时表单回退到：字段级 optionsRequest → 静态 field.options → kind 默认控件。
    */
-  formComponent?: string | Component
+  formOptions?: FormOptions
   /** 新增弹窗的初始值（编辑时被行数据覆盖） */
   defaultValue?: unknown
   /** 新增/编辑弹窗校验规则（追加在 required 之后，antd Rule 形状） */

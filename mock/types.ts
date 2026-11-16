@@ -161,6 +161,13 @@ export interface LogRow {
   occurredAt: string
 }
 
+/** 远程下拉/树的选项形状：与前端 src/components/pro-search/types.ts 的 SearchOption 镜像 */
+export interface SearchOption {
+  label: string
+  value: string
+  children?: SearchOption[]
+}
+
 /** JSON 文件即「一张表」：rows 为全部记录，_meta.nextId 为自增游标 */
 export interface StoreFile<T> {
   rows: T[]
