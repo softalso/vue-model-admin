@@ -16,89 +16,92 @@
       layout="horizontal"
       validate-on-rule-change
     >
-      <a-form-item
-        v-for="field in fields"
-        :key="field.prop"
-        :name="field.prop"
-        :label="field.label"
-        :rules="fieldRules(field)"
-      >
-        <!-- 通道一：字段级具名 slot，页面完全接管该字段渲染（最自由）。
+      <template v-for="field in fields" :key="field.prop">
+        <a-form-item
+          v-if="renderState(field).visible"
+          :name="field.prop"
+          :label="field.label"
+          :rules="fieldRules(field)"
+        >
+          <!-- 通道一：字段级具名 slot，页面完全接管该字段渲染（最自由）。
              同时暴露 model（响应式表单对象）与 field，页面可自行 v-model 绑定值 -->
-        <slot
-          v-if="slots[`field-${field.prop}`]"
-          :name="`field-${field.prop}`"
-          :field="field"
-          :model="model"
-        ></slot>
+          <slot
+            v-if="slots[`field-${field.prop}`]"
+            :name="`field-${field.prop}`"
+            :field="field"
+            :model="model"
+          ></slot>
 
-        <!-- 通道二：formOptions.formComponent 覆盖控件（声明式换件）。
+          <!-- 通道二：formOptions.formComponent 覆盖控件（声明式换件）。
              可以是组件对象（import 后传入）或字符串短名（如 'radio-group' / 'tree-select'，
              经 resolveFormComponent 查共享控件表） -->
-        <component
-          :is="resolvedFormComponent(field)"
-          v-else-if="field.formOptions?.formComponent"
-          v-model:value="model[field.prop] as string | number | boolean | string[] | undefined"
-          class="w-full"
-          v-bind="mergedFormProps(field)"
-        />
+          <component
+            :is="resolvedFormComponent(field)"
+            v-else-if="field.formOptions?.formComponent"
+            v-model:value="model[field.prop] as string | number | boolean | string[] | undefined"
+            class="w-full"
+            v-bind="mergedFormProps(field)"
+          />
 
-        <!-- 通道三：默认按 kind 渲染 -->
-        <a-select
-          v-else-if="field.kind === 'select' || field.kind === 'status' || field.kind === 'tag'"
-          v-model:value="model[field.prop] as string | number | string[] | undefined"
-          class="w-full"
-          :mode="field.kind === 'tag' ? 'multiple' : undefined"
-          :options="selectOptions(field)"
-          :placeholder="t('modelCrud.pleaseSelect')"
-          allow-clear
-          v-bind="formPropsFrom(field)"
-        />
-        <a-switch
-          v-else-if="field.kind === 'boolean'"
-          v-model:checked="model[field.prop] as boolean | undefined"
-          v-bind="formPropsFrom(field)"
-        />
-        <a-date-picker
-          v-else-if="field.kind === 'date'"
-          v-model:value="model[field.prop] as string | undefined"
-          class="w-full"
-          value-format="YYYY-MM-DD"
-          v-bind="formPropsFrom(field)"
-        />
-        <a-date-picker
-          v-else-if="field.kind === 'datetime'"
-          v-model:value="model[field.prop] as string | undefined"
-          class="w-full"
-          show-time
-          value-format="YYYY-MM-DD HH:mm:ss"
-          v-bind="formPropsFrom(field)"
-        />
-        <a-input-number
-          v-else-if="field.kind === 'number' || field.kind === 'money' || field.kind === 'percent'"
-          v-model:value="model[field.prop] as number | undefined"
-          class="w-full"
-          :min="field.kind === 'percent' ? 0 : undefined"
-          :max="field.kind === 'percent' ? 100 : undefined"
-          :prefix="field.kind === 'money' ? '¥' : undefined"
-          :suffix="field.kind === 'percent' ? '%' : undefined"
-          :step="field.kind === 'money' || field.kind === 'percent' ? 0.1 : 1"
-          v-bind="formPropsFrom(field)"
-        />
-        <a-textarea
-          v-else-if="field.kind === 'longtext'"
-          v-model:value="model[field.prop] as string | undefined"
-          :rows="4"
-          :placeholder="field.label"
-          v-bind="formPropsFrom(field)"
-        />
-        <a-input
-          v-else
-          v-model:value="model[field.prop] as string | undefined"
-          :placeholder="field.label"
-          v-bind="formPropsFrom(field)"
-        />
-      </a-form-item>
+          <!-- 通道三：默认按 kind 渲染；动态 props 由 fieldState().props 覆盖（effect 写入） -->
+          <a-select
+            v-else-if="field.kind === 'select' || field.kind === 'status' || field.kind === 'tag'"
+            v-model:value="model[field.prop] as string | number | string[] | undefined"
+            class="w-full"
+            :mode="field.kind === 'tag' ? 'multiple' : undefined"
+            :options="selectOptions(field)"
+            :placeholder="t('modelCrud.pleaseSelect')"
+            allow-clear
+            v-bind="formPropsFrom(field)"
+          />
+          <a-switch
+            v-else-if="field.kind === 'boolean'"
+            v-model:checked="model[field.prop] as boolean | undefined"
+            v-bind="formPropsFrom(field)"
+          />
+          <a-date-picker
+            v-else-if="field.kind === 'date'"
+            v-model:value="model[field.prop] as string | undefined"
+            class="w-full"
+            value-format="YYYY-MM-DD"
+            v-bind="formPropsFrom(field)"
+          />
+          <a-date-picker
+            v-else-if="field.kind === 'datetime'"
+            v-model:value="model[field.prop] as string | undefined"
+            class="w-full"
+            show-time
+            value-format="YYYY-MM-DD HH:mm:ss"
+            v-bind="formPropsFrom(field)"
+          />
+          <a-input-number
+            v-else-if="
+              field.kind === 'number' || field.kind === 'money' || field.kind === 'percent'
+            "
+            v-model:value="model[field.prop] as number | undefined"
+            class="w-full"
+            :min="field.kind === 'percent' ? 0 : undefined"
+            :max="field.kind === 'percent' ? 100 : undefined"
+            :prefix="field.kind === 'money' ? '¥' : undefined"
+            :suffix="field.kind === 'percent' ? '%' : undefined"
+            :step="field.kind === 'money' || field.kind === 'percent' ? 0.1 : 1"
+            v-bind="formPropsFrom(field)"
+          />
+          <a-textarea
+            v-else-if="field.kind === 'longtext'"
+            v-model:value="model[field.prop] as string | undefined"
+            :rows="4"
+            :placeholder="field.label"
+            v-bind="formPropsFrom(field)"
+          />
+          <a-input
+            v-else
+            v-model:value="model[field.prop] as string | undefined"
+            :placeholder="field.label"
+            v-bind="formPropsFrom(field)"
+          />
+        </a-form-item>
+      </template>
     </a-form>
 
     <template #footer>
@@ -118,7 +121,13 @@
 import type { FormInstance, Rule } from 'antdv-next'
 import { resolveFormComponent } from '@/c/pro-controls/map'
 import { loadedFormOptions, preloadFieldOptions } from '@/models/options'
-import type { FieldDef, ModelOption } from '@/models/types'
+import type {
+  FieldDef,
+  FieldEffectCtx,
+  FieldRenderState,
+  ModelOption,
+  SearchOption,
+} from '@/models/types'
 
 defineOptions({ name: 'ModelFormModal' })
 
@@ -145,36 +154,103 @@ const { t } = useI18n()
 const slots = useSlots()
 const formRef = ref<FormInstance>()
 
+// ---- 字段渲染状态（effect 收口处）----------------------------------------
+// 每个字段一块 reactive 状态：模板读 visible（v-if）+ props 透传；effect 写它。
+// 静态配置（formOptions.props）与动态（effect 写 props）合并见 formPropsFrom。
+const fieldStates = reactive<Record<string, FieldRenderState>>({})
+
+/** 字段渲染状态（读模板用）：不存在的字段给默认态（可见，无额外 props） */
+function renderState(field: FieldDef): FieldRenderState {
+  return (fieldStates[field.prop] ??= { visible: true })
+}
+
+/**
+ * effect 钩子接线：为每个声明了 effect 的字段注册一次 watchEffect（读谁追谁）。
+ * - 默认立即跑一次：打开弹窗就按初始 form 值算一次显隐/选项，编辑态天然按回显值算；
+ * - 依赖字段变化自动重跑：effect 里读了 form.x，只有 x 变才重跑（字段多的表不多跑）。
+ * setState 写渲染状态（改谁传谁的 prop），undefined 重置为默认态。
+ * fields 变化（父级换表/重挂载）时先 stop 旧监听再重建，避免 watchEffect 累积。
+ */
+const effectStops = new Set<() => void>()
+
+function setupEffects(fields: FieldDef[]) {
+  // 停掉旧的：listen 同一批字段的前提下重建，保持「一个字段一个活监听」
+  for (const stop of effectStops) stop()
+  effectStops.clear()
+
+  const ctx: FieldEffectCtx = {
+    get form() {
+      return props.model
+    },
+    get editing() {
+      return Boolean(props.editing)
+    },
+    setState(prop, state) {
+      if (state === undefined) {
+        if (fieldStates[prop]) delete fieldStates[prop]
+        return
+      }
+      const current = (fieldStates[prop] ??= { visible: true })
+      if (state.visible !== undefined) current.visible = state.visible
+      if (state.props !== undefined) current.props = state.props
+    },
+  }
+  for (const field of fields) {
+    if (field.formOptions?.effect) {
+      const stop = watchEffect(() => field.formOptions!.effect!(ctx), { flush: 'post' })
+      effectStops.add(stop)
+    }
+  }
+}
+
 // ---- 远程选项：表单层优先级 = formOptions.request 专属源 > optionsRequest 统一源 > 静态 ------
 // 弹窗挂载（或字段变化）时预拉一次；拉取只会发生一次（resolveFormOptions / resolveFieldOptions
 // 按 key 合并并发、命中缓存短路），这里只是"提前把字典备好"。
 watch(
   () => props.fields,
-  (fields) => preloadFieldOptions(fields),
+  (fields) => {
+    setupEffects(fields)
+    preloadFieldOptions(fields)
+  },
   { deep: true, immediate: true },
 )
 
-/** 默认 select/status/tag 通道的选项：formOptions.request 专属源 > optionsRequest 统一源 > 静态 options */
+/** 字段动态 props（effect 写入，优先于静态配置） */
+function dynamicPropsOf(field: FieldDef): Record<string, unknown> {
+  return fieldStates[field.prop]?.props ?? {}
+}
+
+/**
+ * 默认 select/status/tag 通道的选项：effect 动态（props.options）> formOptions.request 专属源
+ * > optionsRequest 统一源 > 静态 options。effect 级联场景在 props.options 里直接写「当前依赖
+ * 对应的选项」，故它优先级最高。
+ */
 function selectOptions(field: FieldDef): ModelOption[] {
-  return (loadedFormOptions(field) ??
+  const dynamic = dynamicPropsOf(field).options as ModelOption[] | undefined
+  return (dynamic ??
+    loadedFormOptions(field) ??
     field.formOptions?.options ??
     field.options ??
     []) as ModelOption[]
 }
 
-/** 默认/换装控件的 props：取 formOptions.props（即原 formProps 的位置） */
+/** 默认/换装控件的 props：静态 formOptions.props 为基础，effect 动态 props 覆盖其上 */
 function formPropsFrom(field: FieldDef): Record<string, unknown> {
-  return field.formOptions?.props ?? {}
+  return { ...(field.formOptions?.props ?? {}), ...dynamicPropsOf(field) }
 }
 
 /**
  * formComponent 通道的合并 props：控件事项 props 来自 formOptions.props，
- * 已加载选项按控件类型进数据入口——select / radio-group 走 options，tree-select 走
- * treeData + fieldNames（与 ProSearch 对树形控件的映射一致）。加载前保持 props 原值。
+ * effect 动态 props 覆盖其后；已加载选项按控件类型进数据入口——select / radio-group 走
+ * options，tree-select 走 treeData + fieldNames（与 ProSearch 对树形控件的映射一致）。
+ * 加载前保持 props 原值；动态 options 已在 both merging 中（dynamicPropsOf）。
  */
 function mergedFormProps(field: FieldDef): Record<string, unknown> {
-  const merged = { ...(field.formOptions?.props ?? {}) }
-  const opts = loadedFormOptions(field) ?? field.formOptions?.options
+  const merged = { ...(field.formOptions?.props ?? {}), ...dynamicPropsOf(field) }
+  const opts =
+    (merged.options as SearchOption[] | undefined) ??
+    loadedFormOptions(field) ??
+    field.formOptions?.options
   if (!opts) return merged
   if (field.formOptions?.formComponent === 'tree-select') {
     merged.treeData = opts

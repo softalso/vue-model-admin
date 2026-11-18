@@ -101,7 +101,22 @@ export const productsFields = [
     hidden: true,
     formOptions: { props: { rows: 4 } },
   }),
-  textField('publishedAt', '上架时间', { kind: 'datetime', editable: false, hidden: true }),
+  // 联动演示（effect）：默认隐藏；status=on（上架）时显示。取消上架自动清空已填值。
+  textField('publishedAt', '上架时间', {
+    kind: 'datetime',
+    editable: true,
+    hidden: true,
+    formOptions: {
+      effect: ({ form, setState }) => {
+        if (form.status === 'on') {
+          setState('publishedAt', { visible: true })
+        } else {
+          setState('publishedAt', { visible: false })
+          form.publishedAt = undefined
+        }
+      },
+    },
+  }),
   createdAtField(),
 ] as const
 

@@ -68,6 +68,24 @@ export interface OptionsRequest {
   fetcher: () => Promise<SearchOption[]>
 }
 
+/** 字段渲染状态：控制 v-if、以及透传给控件的全部 props（见 FormOptions.effect） */
+export interface FieldRenderState {
+  /** v-if：是否渲染该 form-item（模板级，非组件 props） */
+  visible: boolean
+  /** 其余一切组件 props 透传：disabled / options / placeholder / maxlength... 随 antd 原生属性走 */
+  props?: Record<string, unknown>
+}
+
+/** effect 钩子上下文：读 form 自动建依赖，写 setState 改渲染状态 */
+export interface FieldEffectCtx {
+  /** 当前表单响应式对象：读它 → Vue 自动建立依赖；写它 → 联动赋值 / 清空 */
+  form: Record<string, unknown>
+  /** 是否编辑态 */
+  editing: boolean
+  /** 写目标字段的渲染状态（改谁传谁的 prop）；undefined 重置为默认态 */
+  setState: (prop: string, state: Partial<FieldRenderState> | undefined) => void
+}
+
 /**
  * 表单层配置（原 formProps + formComponent 的收敛入口，并补充表单专属数据源）：
  * 三层对称设计——搜索层用 searchOptions、表单层用 formOptions、共享数据用 optionsRequest。
@@ -81,6 +99,14 @@ export interface FormOptions {
   request?: () => Promise<SearchOption[]>
   /** 表单层静态选项：优先于字段级 optionsRequest 的已加载结果 */
   options?: ModelOption[]
+  /**
+   * 联动钩子：字段渲染状态的编程式入口。逐字段精确依赖追踪——函数里读 form 的哪个字段，
+   * 只有它变化才重跑；打开弹窗先跑一次（编辑态天然按回显值算）。用它做：
+   * 显隐（setState visible）、禁用/置灰（props.disabled / class）、动态选项（props.options，
+   * 级联数据源在此 fetch——request 缓存键不含参数，不适用于联动）、必填（props 里带 rules）。
+   * 不做"控件切换"：模型按 kind 默认控件渲染，整形态互换走 #field-{prop} slot（见 docs/model-form-linkage.md）。
+   */
+  effect?: (ctx: FieldEffectCtx) => void
 }
 
 /** 字段定义 */
