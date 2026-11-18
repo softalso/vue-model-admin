@@ -1,13 +1,13 @@
-# 模型表单联动：effect 钩子（显隐 / 禁用 / 控件切换 / 级联数据源）
+# 模型表单联动：effect 钩子（显隐 / 禁用 / 级联数据源）
 
 ## 背景
 
 模型引擎（ModelCrudPage + ModelFormModal + useModelCrud）目前把「新增 / 编辑 / 查看」收敛在同一个字段字典（FieldDef）上：`kind` 决定默认控件、`formOptions` 做局部覆盖。现有 `formOptions` 能表达的能力有限：
 
 - `request`：纯数据源（`() => Promise<options>`），只解决「选项从哪来」，且缓存键固定（`#form:${prop}`），**无法表达"上一个字段变化后重新拉取"**。
-- 无显隐、禁用、必填、控件切换、自动赋值这些**联动行为**。
+- 无显隐、禁用、必填、自动赋值这些**联动行为**。
 
-而真实表单最常见的诉求恰是这些联动：选省 → 重拉城市、勾选"其他" → 下拉变手输、选了某状态 → 某字段必填等等。本文记录这套联动能力的**最终设计**与**落地方式**。
+而真实表单最常见的诉求恰是这些联动：选省 → 重拉城市、选了某状态 → 某字段必填等等。本文记录这套联动能力的**最终设计**与**落地方式**。
 
 ## 设计总纲（一句话）
 
@@ -18,12 +18,10 @@
 ## 最终 API（types.ts 上）
 
 ```ts
-/** 字段渲染状态：控制 v-if、动态控件、以及透传给控件的全部 props */
+/** 字段渲染状态：控制 v-if、以及透传给控件的全部 props */
 interface FieldRenderState {
   /** v-if：是否渲染这个 form-item（模板级，非组件 props） */
   visible: boolean
-  /** :is：覆盖默认控件（'input' / 'select' / 'tree-select' / 'upload'...，模板级，非组件 props） */
-  control?: string | Component
   /** 其余一切组件 props 透传：disabled / options / placeholder / maxlength... 随 antd 原生属性走 */
   props?: Record<string, unknown>
 }
@@ -47,11 +45,13 @@ formOptions?: {
 }
 ```
 
-### 为什么 setState 只有三个键
+### 为什么 setState 只有两个键
 
 - `disabled`、`options`、`placeholder` 这些**都是组件 props**，直接塞进 `props` 透传即可，模板一个 `v-bind` 打通，**不单列**。
-- `visible` 控制的是 `v-if` 是否渲染整个 `a-form-item`；`control` 决定动态组件 `:is` 渲染成哪个——它们**不是任何 antd 组件的属性，是模板结构**，必须单列。
-- 所以三个键"只多不少"：`props` 装一切组件属性，`visible`/`control` 装模板结构。
+- `visible` 控制的是 `v-if` 是否渲染整个 `a-form-item`——它不是任何 antd 组件的属性，是模板结构，必须单列。
+- 所以只有"只多不少"的两个键：`props` 装一切组件属性，`visible` 装模板结构。
+
+> **为什么没有"控件切换"**：同一字段在"展示 / 编辑"两态切换，绝大多数场景是「详情 ≠ 编辑」两套独立渲染路径（详情复用 `ModelCell` 值渲染，见"未决 / 后续"），或字段置灰/禁用/锁定（`props` 即可覆盖）；真正要整形态互换（文本 ↔ 输入框）的场景稀少，真遇到时用既有 `#field-{prop}` slot 全量接管即可，无需在引擎里为一个罕见需求保留概念。
 
 ## 接线方式（ModelFormModal 内）
 
@@ -75,10 +75,10 @@ for (const field of props.fields) {
 模板侧只认一个渲染状态源：
 
 ```html
+<!-- 显隐走 state.visible；控件仍按 kind 默认分支渲染，动态 props 走 state[prop].props -->
 <a-form-item v-for="field in fields" v-if="state[prop].visible">
-  <!-- 有 control 走动态控件，否则走 kind 默认控件 -->
   <component
-    :is="state[prop].control ?? defaultControlFor(field)"
+    :is="defaultControlFor(field)"
     v-bind="state[prop].props"
     v-model:value="model[field.prop]"
   />
@@ -112,20 +112,7 @@ textField('shelfTime', '上架时间', {
 }),
 ```
 
-### 2) 控件切换（选"其他" → 下拉变手输）
-
-```ts
-textField('category', '品类', {
-  kind: 'select',
-  formOptions: {
-    effect: ({ form, setState }) => {
-      setState('category', { control: form.category === '__other__' ? 'input' : undefined })
-    },
-  },
-}),
-```
-
-### 3) 级联数据源（选省 → 重拉城市）
+### 2) 级联数据源（选省 → 重拉城市）
 
 ```ts
 textField('province', '省份', {
@@ -150,7 +137,7 @@ textField('city', '城市', {
 }),
 ```
 
-### 4) 值联动 + 禁用 + 必填（组合）
+### 3) 值联动 + 禁用 + 必填（组合）
 
 ```ts
 textField('country', '国家', { kind: 'select', options: [...] }),
@@ -182,12 +169,12 @@ textField('countryCode', '国家码', {
 
 ## 落地改动清单（待实现）
 
-| 文件                                           | 改动                                                                    |
-| ---------------------------------------------- | ----------------------------------------------------------------------- |
-| `src/models/types.ts`                          | 新增 `FieldRenderState` / `FieldEffectCtx`；`formOptions` 增补 `effect` |
-| `src/components/model-crud/ModelFormModal.vue` | 逐字段注册 `watchEffect`；模板换为 `state` 驱动（v-if + :is + v-bind）  |
-| `src/components/model-crud/useModelCrud.ts`    | 打开弹窗时初始化字段渲染状态（`visible: true`）                         |
-| `src/modules/products/model.ts` 等             | 挑字段做实示例（分类 → 品牌联动、编辑回显）                             |
+| 文件                                           | 改动                                                                                                             |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `src/models/types.ts`                          | 新增 `FieldRenderState` / `FieldEffectCtx`；`formOptions` 增补 `effect`                                          |
+| `src/components/model-crud/ModelFormModal.vue` | 逐字段注册 `watchEffect`；模板按 kind 默认控件渲染 + `v-if="state[prop].visible"` + `v-bind="state[prop].props"` |
+| `src/components/model-crud/useModelCrud.ts`    | 打开弹窗时初始化字段渲染状态（`visible: true`）                                                                  |
+| `src/modules/products/model.ts` 等             | 挑字段做实示例（分类 → 品牌联动、编辑回显）                                                                      |
 
 ## 未决 / 后续
 
