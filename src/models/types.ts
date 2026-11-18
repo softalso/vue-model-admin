@@ -40,6 +40,8 @@ export type FieldKind =
   | 'avatar'
   /** 图片地址：单元格缩略图渲染 */
   | 'image'
+  /** 文件上传/更换：仅表单编辑态（表单用 FormUpload），值 = url 或 url 列表按 valueMode 序列化 */
+  | 'file'
   /** 嵌套对象：只读（editable 恒 false），单元格 JSON 缩略预览 */
   | 'json'
 
@@ -223,6 +225,14 @@ export interface ModelDef {
   listPath?: string
 }
 
+/** 文件字段存储值里的一项（files valueMode 用）：url 必填，元数据可选 */
+export interface StoredFileMeta {
+  url: string
+  name?: string
+  size?: number
+  ext?: string
+}
+
 /** 行值类型：按字段 kind 推导（schema 单一来源，api 行类型自动生成，无需 8 份镜像） */
 export type FieldValueOf<F extends FieldDef> = F['kind'] extends 'tag'
   ? string[]
@@ -230,11 +240,13 @@ export type FieldValueOf<F extends FieldDef> = F['kind'] extends 'tag'
     ? boolean
     : F['kind'] extends 'json'
       ? unknown
-      : F['kind'] extends 'number' | 'money' | 'percent'
-        ? number
-        : F['kind'] extends 'select' | 'status'
-          ? string | number
-          : string
+      : F['kind'] extends 'file'
+        ? string | string[] | StoredFileMeta[]
+        : F['kind'] extends 'number' | 'money' | 'percent'
+          ? number
+          : F['kind'] extends 'select' | 'status'
+            ? string | number
+            : string
 
 /** 从模型字段字典推导行对象类型 */
 export type RowFromFields<F extends readonly FieldDef[]> = {

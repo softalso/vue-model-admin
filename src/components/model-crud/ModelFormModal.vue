@@ -87,6 +87,15 @@
             :step="field.kind === 'money' || field.kind === 'percent' ? 0.1 : 1"
             v-bind="formPropsFrom(field)"
           />
+          <!-- kind: image/avatar/file → FormUpload 上传/更换：
+               image/avatar 表格仍是缩略图（kind 语义不变），表单侧走上传；
+               值 = url（或 valueMode 决定的多文件形态） -->
+          <FormUpload
+            v-else-if="field.kind === 'file' || field.kind === 'image' || field.kind === 'avatar'"
+            :ref="uploadFieldRef(field)"
+            v-model:value="model[field.prop] as string | string[] | undefined"
+            v-bind="formPropsFrom(field)"
+          />
           <a-textarea
             v-else-if="field.kind === 'longtext'"
             v-model:value="model[field.prop] as string | undefined"
@@ -119,7 +128,9 @@
 
 <script setup lang="ts">
 import type { FormInstance, Rule } from 'antdv-next'
+import FormUpload from '@/c/pro-controls/FormUpload.vue'
 import { resolveFormComponent } from '@/c/pro-controls/map'
+import { useApp } from '@/composables/app'
 import { loadedFormOptions, preloadFieldOptions } from '@/models/options'
 import type {
   FieldDef,
@@ -151,6 +162,7 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const { message } = useApp()
 const slots = useSlots()
 const formRef = ref<FormInstance>()
 
@@ -281,13 +293,34 @@ function fieldRules(field: FieldDef): Rule[] | undefined {
   return rules.length ? rules : undefined
 }
 
-/** 确定：先校验，通过才向外 emit ok（提交逻辑在 composable，这里不碰 api） */
+// ---- kind:'file' 上传实例收集（状态级校验用）----
+// FormUpload 实例通过函数 ref 收集到 Map（prop → 实例），onOk 逐个 validate。
+// 弹窗销毁时 onBeforeUnmount 清空，避免实例残留。
+const uploadFields = new Map<string, InstanceType<typeof FormUpload>>()
+
+function uploadFieldRef(field: FieldDef) {
+  return (el: unknown) => {
+    if (el) uploadFields.set(field.prop, el as InstanceType<typeof FormUpload>)
+    else uploadFields.delete(field.prop)
+  }
+}
+
+onBeforeUnmount(() => uploadFields.clear())
+
+/** 确定：值级校验（formRules）→ 状态级校验（上传中/失败项）→ 通过才 emit ok（提交在 composable） */
 async function onOk() {
   try {
     await formRef.value?.validateFields()
+    for (const instance of uploadFields.values()) {
+      const ok = await instance.validate()
+      if (!ok) {
+        message.warning(t('modelCrud.uploadPending'))
+        return
+      }
+    }
     emit('ok')
   } catch {
-    // 校验未通过：antdv 已高亮错误，静默拦截
+    // 值级校验未通过：antdv 已高亮错误，静默拦截
   }
 }
 </script>

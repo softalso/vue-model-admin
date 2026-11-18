@@ -42,6 +42,7 @@ export const messages = {
     import: '导入',
     view: '查看',
     notImplemented: '该操作尚未接入，敬请期待',
+    uploadPending: '存在未完成的文件，请等待上传完成',
     descriptionHint: '补充说明：描述字段用于商品详情页展示，支持 Markdown。',
   },
   home: {

@@ -80,7 +80,31 @@ export const productsFields = [
   textField('sales', '销量', { kind: 'number', columnProps: { sorter: true }, hidden: true }),
   textField('rating', '好评率', { kind: 'percent', hidden: true }),
   textField('weight', '重量(g)', { kind: 'number', width: 100, hidden: true }),
-  textField('cover', '封面图', { kind: 'image', hidden: true }),
+  textField('cover', '封面图', {
+    kind: 'image',
+    hidden: true,
+    formOptions: {
+      props: { valueMode: { type: 'url' }, maxCount: 1, listType: 'picture-card' },
+    },
+  }),
+  // 文件上传演示（kind:file → FormUpload）：多文件附件，仅上架状态显示；
+  // 值 = url 列表（urls-array），表格隐藏（hidden），编辑弹框内上传图片/文档。
+  textField('attachments', '附件', {
+    kind: 'file',
+    hidden: true,
+    formOptions: {
+      props: { valueMode: { type: 'urls-array' }, maxCount: 3, listType: 'picture-card' },
+      // 联动：status=off（下架）时隐藏附件上传，清空已选值
+      effect: ({ form, setState }) => {
+        if (form.status === 'on') {
+          setState('attachments', { visible: true })
+        } else {
+          setState('attachments', { visible: false })
+          form.attachments = undefined
+        }
+      },
+    },
+  }),
   textField('status', '上架状态', {
     kind: 'status',
     width: 90,

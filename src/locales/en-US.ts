@@ -44,6 +44,7 @@ export const messages: MessageSchema = {
     import: 'Import',
     view: 'View',
     notImplemented: 'Not implemented yet — coming soon',
+    uploadPending: 'Some files are still uploading. Please wait.',
     descriptionHint: 'Note: this field is shown on the product detail page, Markdown supported.',
   },
   home: {

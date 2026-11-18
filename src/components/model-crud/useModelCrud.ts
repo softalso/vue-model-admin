@@ -170,9 +170,10 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
   const formFields = computed(() => model.value.fields.filter((f) => isEditableOf(f)))
 
   function isEditableOf(field: FieldDef): boolean {
-    // media / json 等不进表单；id 主键不可编辑
-    if (field.kind === 'avatar' || field.kind === 'image' || field.kind === 'json') return false
+    // json 嵌套对象只读展示不进表单（显式 editable:true 可放行）；id 主键不可编辑
+    if (field.kind === 'json') return field.editable ?? false
     if (field.prop === 'id') return false
+    // image/avatar/file 默认进表单（表内 FormUpload 上传/更换，url 由 FormUpload 收敛回写）
     return field.editable ?? true
   }
 

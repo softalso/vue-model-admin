@@ -12,8 +12,8 @@ import type { SearchField } from '@/c/pro-search/types'
 import { loadedOptions, resolveFieldOptions } from './options'
 import type { FieldDef, FieldKind } from './types'
 
-/** 不参与搜索的 kind */
-const NON_SEARCHABLE_KINDS: readonly FieldKind[] = ['avatar', 'image', 'json']
+/** 不参与搜索的 kind（file：文件内容/url 无搜索匹配意义） */
+const NON_SEARCHABLE_KINDS: readonly FieldKind[] = ['avatar', 'image', 'json', 'file']
 
 /** 字段是否可出现在表单（avatar/image/json 等媒体/嵌套字段不进表单；默认后端补全的 id/createdAt 声明 editable:false） */
 export function isEditable(field: FieldDef): boolean {
