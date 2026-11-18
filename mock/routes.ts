@@ -26,6 +26,7 @@ import {
   seedTasks,
   seedUsers,
 } from './seed.ts'
+import { loadUpload, mimeOf, parseMultipart, saveUpload } from './files.ts'
 
 /** 业务行最小区分：只需 id（行字段由各实体种子 + 请求 payload 保证） */
 type Row = { id: number }
@@ -163,6 +164,31 @@ function send(res: ServerResponse, status: number, body: ApiResponse): void {
   res.statusCode = status
   res.setHeader('Content-Type', 'application/json; charset=utf-8')
   res.end(JSON.stringify(body))
+}
+
+/** POST /api/files：解析 multipart → 落盘 → 回 url + 元数据（契约见 docs/model-form-file.md） */
+async function handleUpload(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const parsed = await parseMultipart(req)
+  if (!parsed.file) {
+    send(res, 400, { code: 400, message: '缺少文件字段（name=file）' })
+    return
+  }
+  const meta = await saveUpload(parsed.file, parsed.filename ?? 'upload.bin')
+  send(res, 200, { code: 0, message: 'ok', data: meta })
+}
+
+/** GET /api/files/:name：回吐字节流（Content-Type 按扩展名；不存在 404） */
+async function handleDownload(res: ServerResponse, name: string): Promise<void> {
+  const data = await loadUpload(name)
+  if (!data) {
+    send(res, 404, { code: 404, message: `文件不存在：${name}` })
+    return
+  }
+  res.statusCode = 200
+  res.setHeader('Content-Type', mimeOf(name))
+  res.setHeader('Content-Length', String(data.length))
+  // 同源即可直接预览/下载（原生 viewer 友好）；如需强下载可在 query 带 download=1
+  res.end(data)
 }
 
 /** 读取 JSON 请求体（POST/PUT 用），无 body 视为空对象 */
@@ -415,6 +441,18 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
   const url = new URL(req.url ?? '/', 'http://localhost')
   const segments = url.pathname.split('/').filter(Boolean)
   if (segments[0] !== 'api' || segments.length < 2) return false
+
+  // 文件上传/下载：/api/files 系列，独立于各表 CRUD（见 mock/files.ts）
+  if (segments[1] === 'files') {
+    if (req.method === 'POST') {
+      await run(res, () => handleUpload(req, res))
+    } else if (req.method === 'GET' && segments[2]) {
+      await handleDownload(res, segments[2])
+    } else {
+      send(res, 405, { code: 405, message: '方法不允许' })
+    }
+    return true
+  }
 
   // 业务表选项接口优先：/api/products/options/categories 等，不落入通用 CRUD 的集合/行处理
   if (isOptionsPath(segments)) {
