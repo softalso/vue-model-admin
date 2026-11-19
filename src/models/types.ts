@@ -4,7 +4,7 @@
  * 引擎按 kind 驱动三件事：
  * 1. 表格列定义（fields.ts 的 toColumns / 单元格渲染走 ModelCell.vue）
  * 2. 搜索区控件（fields.ts 的 toSearchFields）
- * 3. 新增/编辑表单控件（ModelFormModal.vue，字段可用 formOptions.slot / #field-xxx slot 覆盖）
+ * 3. 新增/编辑表单控件（ModelFormModal.vue，字段可用 formOptions / #field-xxx slot 覆盖）
  *
  * 想加一种字段表现：扩展 FieldKind 联合类型 → 补 fields.ts 映射 → 补 ModelCell/ModelFormModal 分支，
  * 或按字段用 formOptions / slot 局部覆盖。
@@ -74,7 +74,12 @@ export interface OptionsRequest {
 export interface FieldRenderState {
   /** v-if：是否渲染该 form-item（模板级，非组件 props） */
   visible: boolean
-  /** 其余一切组件 props 透传：disabled / options / placeholder / maxlength... 随 antd 原生属性走 */
+  /**
+   * 透传给控件的 props（disabled / options / placeholder / maxlength... 随 antd 原生属性走）。
+   * 注意：setState 对 props 是**整体替换**（覆盖整个对象，非逐键合并），
+   * 静态 formOptions.props 不受影响（渲染时先合并静态、再合动态）；
+   * 同一 effect 多次 setState 相同字段时，后一次覆盖前一次，需自行拼接保留。
+   */
   props?: Record<string, unknown>
 }
 
@@ -121,9 +126,9 @@ export interface FieldDef {
   kind: FieldKind
   /** select/status/tag/boolean 型选项；boolean 不传用通用文案 */
   options?: ModelOption[]
-  /** 是否参与搜索区（默认 true，avatar/image/json 强制 false） */
+  /** 是否参与搜索区（默认 true；avatar/image/json/file 不参与搜索，不受此字段影响） */
   searchable?: boolean
-  /** 是否出现在新增/编辑表单（avatar/image/json/id/createdAt 默认 false） */
+  /** 是否出现在新增/编辑表单（默认 true；json 默认 false，id 恒不进表单） */
   editable?: boolean
   /** 是否必填（表单校验「请填写」） */
   required?: boolean
