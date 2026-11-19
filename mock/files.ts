@@ -139,7 +139,8 @@ function splitByBoundary(body: Buffer, boundary: string): Buffer[] {
     }
     if (partBody.length >= 2) {
       const tail = partBody.length - 2
-      if (partBody[tail] === 0x0a && partBody[tail + 1] === 0x0d) {
+      // CRLF 顺序是 \r\n（0x0d 0x0a）；写反会匹配不到，文件尾残留 2 字节 CRLF
+      if (partBody[tail] === 0x0d && partBody[tail + 1] === 0x0a) {
         partBody = partBody.subarray(0, tail)
       }
     }
