@@ -94,6 +94,7 @@
             v-else-if="field.kind === 'file' || field.kind === 'image' || field.kind === 'avatar'"
             :ref="uploadFieldRef(field)"
             v-model:value="model[field.prop] as string | string[] | undefined"
+            :list-type="defaultUploadListType(field)"
             v-bind="formPropsFrom(field)"
           />
           <a-textarea
@@ -274,6 +275,14 @@ function mergedFormProps(field: FieldDef): Record<string, unknown> {
     merged.options = opts
   }
   return merged
+}
+
+/**
+ * FormUpload 默认样式：image/avatar 默认图片墙（picture-card），file 跟随
+ * formOptions.props 显式声明（未声明时 FormUpload 兜底 text）。
+ */
+function defaultUploadListType(field: FieldDef): 'picture-card' | undefined {
+  return field.kind === 'image' || field.kind === 'avatar' ? 'picture-card' : undefined
 }
 
 /**
