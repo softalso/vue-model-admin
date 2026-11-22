@@ -41,6 +41,8 @@ export const messages = {
     exportPlaceholder: '演示动作：真实项目在此接导出接口',
     import: '导入',
     view: '查看',
+    detail: '详情',
+    noDetailFields: '该记录暂无详情字段',
     notImplemented: '该操作尚未接入，敬请期待',
     uploadPending: '存在未完成的文件，请等待上传完成',
     descriptionHint: '补充说明：描述字段用于商品详情页展示，支持 Markdown。',

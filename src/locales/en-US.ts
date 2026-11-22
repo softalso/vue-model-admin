@@ -43,6 +43,8 @@ export const messages: MessageSchema = {
     exportPlaceholder: 'Demo action: wire up the real export API here.',
     import: 'Import',
     view: 'View',
+    detail: 'Detail',
+    noDetailFields: 'No detail fields for this record',
     notImplemented: 'Not implemented yet — coming soon',
     uploadPending: 'Some files are still uploading. Please wait.',
     descriptionHint: 'Note: this field is shown on the product detail page, Markdown supported.',

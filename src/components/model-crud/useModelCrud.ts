@@ -68,6 +68,12 @@ export interface UseModelCrudReturn {
   formSubmitting: Ref<boolean>
   openCreate: () => void
   openEdit: (record: Record<string, unknown>) => void
+  // ---- 详情状态（ModelDetailModal 消费）----
+  detailOpen: Ref<boolean>
+  detailModel: Record<string, unknown>
+  /** 详情展示字段 = fields 全量（含 hidden，hidden 只约束表格列），detailable:false 摘掉 */
+  detailFields: ComputedRef<FieldDef[]>
+  openDetail: (record: Record<string, unknown>) => void
   /** 提交：组装 payload → api → 提示 → 关闭 → 刷新（校验已由 Modal 完成） */
   submitForm: () => Promise<void>
   /** 默认折叠列（hidden 字段），页面可接管初始态 */
@@ -199,6 +205,22 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
     formOpen.value = true
   }
 
+  // ---- 详情：把行对象拷进 detailModel 打开弹窗（对称 openEdit，只读不写）----
+  const detailOpen = ref(false)
+  const detailModel = reactive<Record<string, unknown>>({})
+  /** 详情展示字段 = 全量 fields（详情默认看全量，含表格折叠列），只摘 detailable:false */
+  const detailFields = computed(() => model.value.fields.filter((f) => f.detailable !== false))
+
+  function openDetail(record: Record<string, unknown>) {
+    clearDetail()
+    Object.assign(detailModel, record)
+    detailOpen.value = true
+  }
+
+  function clearDetail() {
+    for (const key of Object.keys(detailModel)) delete detailModel[key]
+  }
+
   function clearForm() {
     for (const key of Object.keys(formModel)) delete formModel[key]
   }
@@ -316,6 +338,10 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
     openEdit,
     submitForm,
     hiddenKeys,
+    detailOpen,
+    detailModel,
+    detailFields,
+    openDetail,
     confirmDelete,
     confirmBatchDelete,
     bindCrudRef,

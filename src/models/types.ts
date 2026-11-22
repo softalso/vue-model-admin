@@ -132,6 +132,12 @@ export interface FieldDef {
   editable?: boolean
   /** 是否必填（表单校验「请填写」） */
   required?: boolean
+  /**
+   * 是否出现在详情（view）中（缺省 true）。
+   * 与 hidden（表格默认折叠列）完全独立：hidden 只影响表格列，详情默认带全部字段
+   * （含 hidden），只有 detailable:false 才真正把字段从详情摘掉（如敏感字段）。
+   */
+  detailable?: boolean
   /** 表格列宽（不传按 kind 推算，见 fields.ts） */
   width?: number
   /** 默认隐藏列（超长/低频字段交列设置面板） */
@@ -228,6 +234,11 @@ export interface ModelDef {
   defaultPageSize?: number
   /** 后端列表接口路径（默认 '/' + key） */
   listPath?: string
+  /** 详情渲染选项（view 权限的详情弹窗） */
+  detailOptions?: {
+    /** 空值处理：true = 空字段整行收起；false/缺省 = 显示占位「—」（对齐 antd Descriptions） */
+    hideEmpty?: boolean
+  }
 }
 
 /** 文件字段存储值里的一项（files valueMode 用）：url 必填，元数据可选 */

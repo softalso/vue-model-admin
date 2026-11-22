@@ -83,7 +83,7 @@
           </template>
           <template v-else-if="column.key === 'action'">
             <a-space>
-              <a-button v-if="canView" type="link" size="small" @click="onNotImplemented()">
+              <a-button v-if="canView" type="link" size="small" @click="crud.openDetail(record)">
                 {{ t('modelCrud.view') }}
               </a-button>
               <a-button v-if="canEdit" type="link" size="small" @click="crud.openEdit(record)">
@@ -128,12 +128,27 @@
         <slot name="form-extra" v-bind="extraProps" />
       </template>
     </ModelFormModal>
+
+    <!-- 详情弹窗：值渲染走 ModelCellValue（detail 态）；字段级可被页面 #detail-cell-{prop} 覆盖 -->
+    <ModelDetailModal
+      ref="detailModalRef"
+      :open="detailOpen"
+      :record="detailModel"
+      :fields="detailFields"
+      :hide-empty="model.detailOptions?.hideEmpty"
+      @update:open="detailOpen = $event"
+    >
+      <template v-for="name in detailSlotNames" #[name]="slotProps" :key="name">
+        <slot :name="name" v-bind="slotProps" />
+      </template>
+    </ModelDetailModal>
   </section>
 </template>
 
 <script setup lang="ts">
 import ProCrudPage, { type ProCrudPageExpose } from '@/c/pro-crud/ProCrudPage.vue'
 import ModelCell from '@/c/model-crud/ModelCell.vue'
+import ModelDetailModal from '@/c/model-crud/ModelDetailModal.vue'
 import ModelFormModal from '@/c/model-crud/ModelFormModal.vue'
 import { useModelCrud } from '@/c/model-crud/useModelCrud'
 import { useApp } from '@/composables/app'
@@ -149,11 +164,12 @@ const props = defineProps<{
   api: ModelApi<{ id: number }>
 }>()
 
-/** 对外暴露：页面 ref 可取到 crud / crudPageRef / formModalRef 手动接管 */
+/** 对外暴露：页面 ref 可取到 crud / crudPageRef / formModalRef / detailModalRef 手动接管 */
 export interface ModelCrudPageExpose {
   crud: ReturnType<typeof useModelCrud>
   crudPageRef: Ref<ProCrudPageExpose | undefined>
   formModalRef: Ref<InstanceType<typeof ModelFormModal> | undefined>
+  detailModalRef: Ref<InstanceType<typeof ModelDetailModal> | undefined>
 }
 
 const { t } = useI18n()
@@ -163,6 +179,7 @@ const attrs = useAttrs()
 const crud = useModelCrud({ model: () => props.model, api: () => props.api })
 const crudPageRef = ref<ProCrudPageExpose>()
 const formModalRef = ref<InstanceType<typeof ModelFormModal>>()
+const detailModalRef = ref<InstanceType<typeof ModelDetailModal>>()
 
 // 解构成顶层 ref 供模板自动解包（项目既有模式，见 useCrudTable 消费方 ProCrudPage）：
 // 直接访问 crud.xxx 是「对象属性访问 ref」，模板不会解包，v-model 还会写引用导致绑定断裂。
@@ -188,11 +205,14 @@ const {
   canImport,
   canExport,
   hasRowActions,
+  detailOpen,
+  detailModel,
+  detailFields,
 } = crud
 
 /**
- * 占位行为：已列入 permissions 枚举但尚未实现交互的按钮（view/import/export）统一提示。
- * 后续迭代逐个补真行为（view → 复用表单只读态；import → 上传弹窗；export → 下载）。
+ * 占位行为：已列入 permissions 枚举但尚未实现交互的按钮（import/export）统一提示。
+ * view 已接详情弹窗（openDetail），不再经过这里。
  */
 function onNotImplemented() {
   message.info(t('modelCrud.notImplemented'))
@@ -222,6 +242,11 @@ const fieldSlotNames = computed(() =>
   formFields.value.map((f) => `field-${f.prop}`).filter((name) => slots[name]),
 )
 
+/** 详情字段级 slot 转发：只转发父级实际传入的 #detail-cell-{prop}（同 field-{prop} 的规则） */
+const detailSlotNames = computed(() =>
+  detailFields.value.map((f) => `detail-cell-${f.prop}`).filter((name) => slots[name]),
+)
+
 const slots = useSlots()
 /** 页面是否写了整体 `#bodyCell`（写了则完全接管单元格渲染，跳过分层逻辑） */
 const hasBodyCellSlot = computed(() => Boolean(slots.bodyCell))
@@ -239,7 +264,7 @@ crud.bindCrudRef({
   clearSelection: () => crudPageRef.value?.clearSelection(),
 })
 
-defineExpose<ModelCrudPageExpose>({ crud, crudPageRef, formModalRef })
+defineExpose<ModelCrudPageExpose>({ crud, crudPageRef, formModalRef, detailModalRef })
 </script>
 
 <style scoped>

@@ -67,7 +67,8 @@ export const productsFields = [
     columnProps: { sorter: true },
     formRules: [{ type: 'number', min: 0, message: '价格不能为负' }],
   }),
-  textField('cost', '成本', { kind: 'money', hidden: true }),
+  // 敏感字段演示：hidden 只折叠表格列，detailable:false 才把详情里也摘掉
+  textField('cost', '成本', { kind: 'money', hidden: true, detailable: false }),
   textField('stock', '库存', {
     kind: 'number',
     required: true,
