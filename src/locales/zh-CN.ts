@@ -20,6 +20,10 @@ export const messages = {
     tasks: '任务管理',
     logs: '操作日志',
   },
+  orders: {
+    promoTitle: '🎁 限时促销',
+    promoDesc: '满 1000 减 100，大客户专属客服通道已开通——提交后由销售跟进。',
+  },
   modelCrud: {
     add: '新增',
     edit: '编辑',

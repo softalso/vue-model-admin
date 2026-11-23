@@ -22,6 +22,11 @@ export const messages: MessageSchema = {
     tasks: 'Tasks',
     logs: 'Operation Logs',
   },
+  orders: {
+    promoTitle: '🎁 Limited-time promo',
+    promoDesc:
+      'Spend $1000, save $100; priority service for key customers — a rep will follow up after you submit.',
+  },
   modelCrud: {
     add: 'Add',
     edit: 'Edit',

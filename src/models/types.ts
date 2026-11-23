@@ -9,7 +9,7 @@
  * 想加一种字段表现：扩展 FieldKind 联合类型 → 补 fields.ts 映射 → 补 ModelCell/ModelFormModal 分支，
  * 或按字段用 formOptions / slot 局部覆盖。
  */
-import type { Rule, TableColumnType } from 'antdv-next'
+import type { ColProps, Rule, TableColumnType } from 'antdv-next'
 import type { SearchField } from '@/c/pro-search/types'
 
 /** 字段表现类型：决定表格单元格、搜索控件、表单控件三处渲染 */
@@ -205,6 +205,58 @@ export type ModelPermission =
  */
 export type ModelPermissions = readonly ModelPermission[]
 
+/** 布局渲染上下文：render 节点回调可拿到响应式表单对象，直接读写值 */
+export interface FormLayoutRenderCtx {
+  /** 表单响应式对象（与 FieldEffectCtx.form 同源，直接读写其属性） */
+  form: Record<string, unknown>
+  /** 是否编辑态 */
+  editing: boolean
+}
+
+/**
+ * 布局树节点。字段叶子只引用 prop、不携带控件配置——控件三通道
+ * （#field-{prop} slot / formComponent / kind 默认）全部由 ModelFormField 按
+ * FieldDef 照常处理，布局只决定「摆在哪」，因此与既有表单模板零冲突。
+ */
+export type FormLayoutItem =
+  /** 字段叶子（简写省略 type）：把该字段的 form-item 渲染到此位置 */
+  | { field: string; span?: number; labelCol?: ColProps }
+  /** 分组容器（简写省略 type）：带标题的分块，内嵌子节点递归渲染 */
+  | { children: FormLayoutItem[]; title?: string; span?: number }
+  /** 分割线（可带标题，渲染为 antd Divider） */
+  | { type: 'divider'; title?: string }
+  /** 页面具名 slot 占位：渲染 <template #slot名> 注入的任意 DOM */
+  | { type: 'slot'; slot: string; span?: number }
+  /** schema 内直接写 DOM：render 回调返回 VNode（如 h('div', ...)） */
+  | { type: 'render'; render: (ctx: FormLayoutRenderCtx) => unknown; span?: number }
+
+/**
+ * 表单布局排版配置（挂 ModelDef.formLayout，可选——不配则完全维持现状）：
+ * 一层结构、一行字段是基本配置；分组/插入件是高级能力。span 以「格」计，
+ * 由 columns 折算为 24 栅格（columns:2 时 span:1 = 半行，span:2 = 整行）。
+ */
+export interface FormLayout {
+  /** 弹窗宽度（默认 640） */
+  width?: number
+  /** 一行几格（1/2/3/4；缺省 1 = 单列，即现状） */
+  columns?: number
+  /**
+   * label 布局（antd ColProps，默认 { span: 5 }）。**多列/跨列混合布局建议用
+   * 固定像素 `{ flex: '120px' }`**——注意必须是**带 px 单位的字符串**：只有字符串
+   * 才会被解析为 `flex: 0 0 120px`（固定宽）；写无单位数字 `{ flex: 120 }` 会被
+   * 当成伸缩比例 `flex: 120 120 auto`，不是宽度！span 是相对栅格，字段列一宽一窄
+   * 时换算出的 label 绝对宽度不一致，导致右倾或 label 挤没；flex 固定后 label 恒定、
+   * 控件自动吃满剩余（antd form 的 control 区默认 flexGrow:1）。个别长 label 字段
+   * 可在布局树节点上用 labelCol 单独覆盖。
+   */
+  labelCol?: ColProps
+  /**
+   * 布局树根：每项是一个字段 / 分组 / 插入件。缺省时 = 全部表单字段按序流式
+   * 铺进 columns 网格（只配 columns 就能多列）。
+   */
+  groups?: FormLayoutItem[]
+}
+
 /** 一张表（模型）的完整描述：引擎只依赖这个对象渲染页面 */
 export interface ModelDef {
   /** 模型唯一 key（路径 /models/:key 与后端 /api/:key 对齐） */
@@ -239,6 +291,8 @@ export interface ModelDef {
     /** 空值处理：true = 空字段整行收起；false/缺省 = 显示占位「—」（对齐 antd Descriptions） */
     hideEmpty?: boolean
   }
+  /** 新增/编辑表单布局排版（可选；不配则维持现有单列布局） */
+  formLayout?: FormLayout
 }
 
 /** 文件字段存储值里的一项（files valueMode 用）：url 必填，元数据可选 */

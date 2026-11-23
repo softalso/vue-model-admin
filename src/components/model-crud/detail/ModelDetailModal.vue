@@ -40,7 +40,7 @@
  *   detailOptions.hideEmpty 为 true 时空值字段整行收起。
  * - 页面可逐字段覆盖：给 #detail-cell-{prop} slot 传组件即可替换该字段的详情渲染。
  */
-import ModelCellValue from '@/c/model-crud/ModelCellValue.vue'
+import ModelCellValue from '@/c/model-crud/cell/ModelCellValue.vue'
 import type { FieldDef } from '@/models/types'
 
 defineOptions({ name: 'ModelDetailModal' })

@@ -118,10 +118,14 @@
       :model="formModel"
       :editing="Boolean(editingId)"
       :submitting="formSubmitting"
+      :layout="model.formLayout"
       @update:open="formOpen = $event"
       @ok="crud.submitForm"
     >
-      <template v-for="name in fieldSlotNames" #[name]="slotProps" :key="name">
+      <!-- 转发规则：
+           - #field-{prop}：字段级覆盖（原机制，只转发页面真正写的）
+           - 布局树声明过的具名 slot（model.formLayout 里的 {type:'slot'}）：页面可注入任意 DOM -->
+      <template v-for="name in formSlotNames" #[name]="slotProps" :key="name">
         <slot :name="name" v-bind="slotProps" />
       </template>
       <template #extra="extraProps">
@@ -147,13 +151,13 @@
 
 <script setup lang="ts">
 import ProCrudPage, { type ProCrudPageExpose } from '@/c/pro-crud/ProCrudPage.vue'
-import ModelCell from '@/c/model-crud/ModelCell.vue'
-import ModelDetailModal from '@/c/model-crud/ModelDetailModal.vue'
-import ModelFormModal from '@/c/model-crud/ModelFormModal.vue'
+import ModelCell from '@/c/model-crud/cell/ModelCell.vue'
+import ModelDetailModal from '@/c/model-crud/detail/ModelDetailModal.vue'
+import ModelFormModal from '@/c/model-crud/form/ModelFormModal.vue'
 import { useModelCrud } from '@/c/model-crud/useModelCrud'
 import { useApp } from '@/composables/app'
 import type { ModelApi } from '@/api/model'
-import type { ModelDef } from '@/models/types'
+import type { FormLayoutItem, ModelDef } from '@/models/types'
 
 defineOptions({ name: 'ModelCrudPage', inheritAttrs: false })
 
@@ -234,13 +238,39 @@ const fixedColumnKeys = computed(() => {
 })
 
 /**
- * ModelFormModal 字段级 slot 转发：只转发父级实际传入的 #field-{prop}。
- * 必须过滤——否则为每个字段无脑建空转发 slot，formModal 的 slots[field-x] 恒真，
- * 永远走空白槽而不是 kind 默认渲染。
+ * ModelFormModal 具名 slot 转发名单（只转发父级实际传入的，否则为每个字段无脑建
+ * 空转发 slot 会让 slots[field-x] 恒真，永远走空白槽而不是 kind 默认渲染）：
+ * - #field-{prop}：字段级覆盖（原机制）
+ * - 布局树 {type:'slot', slot:name} 声明过的名字：页面可给表单任意位置注入 DOM
  */
-const fieldSlotNames = computed(() =>
-  formFields.value.map((f) => `field-${f.prop}`).filter((name) => slots[name]),
-)
+const formSlotNames = computed(() => {
+  const names = new Set<string>()
+  // 字段级覆盖
+  for (const f of formFields.value) if (slots[`field-${f.prop}`]) names.add(`field-${f.prop}`)
+  // 布局树声明的具名插槽
+  for (const name of layoutSlotNames.value) if (slots[name]) names.add(name)
+  return [...names]
+})
+
+/**
+ * 收集 formLayout 布局树里所有 {type:'slot'} 声明的 slot 名（递归遍历 groups）。
+ * 只收集「声明过」的名字——页面可按需为其中任意一个写 <template #name> 注入内容。
+ */
+const layoutSlotNames = computed<string[]>(() => {
+  const collect = (items: FormLayoutItem[]): string[] => {
+    const names: string[] = []
+    for (const item of items) {
+      if ('children' in item) {
+        // 分组简写（无 type）：递归下钻
+        names.push(...collect(item.children))
+      } else if ('type' in item && item.type === 'slot') {
+        names.push(item.slot)
+      }
+    }
+    return names
+  }
+  return props.model.formLayout?.groups ? collect(props.model.formLayout.groups) : []
+})
 
 /** 详情字段级 slot 转发：只转发父级实际传入的 #detail-cell-{prop}（同 field-{prop} 的规则） */
 const detailSlotNames = computed(() =>
