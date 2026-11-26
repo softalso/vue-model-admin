@@ -4,7 +4,7 @@ import vue from '@vitejs/plugin-vue'
 import { fileURLToPath, URL } from 'node:url'
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
-import { defineConfig, type Plugin } from 'vite'
+import { defineConfig, loadEnv, type Plugin } from 'vite'
 
 import { mockServerPlugin } from './mock/mockServerPlugin.ts'
 
@@ -47,33 +47,52 @@ function stripSourcemapForEdge(): Plugin {
 }
 
 // https://vite.dev/config/
-export default defineConfig({
-  plugins: [
-    // API 自动导入：ref/computed/watch、useRoute/useRouter、useI18n/t、defineStore/storeToRefs
-    // 生成的声明在 types/auto-imports.d.ts，供 vue-tsc 类型检查
-    AutoImport({
-      imports: ['vue', 'vue-router', '@vueuse/core', 'vue-i18n', 'pinia'],
-      dts: 'types/auto-imports.d.ts',
-    }),
-    // antdv-next 组件按需引入：官方 resolver（内置组件名映射，处理 QRCode/BackTop 等边界）
-    // 模板里 <a-button> → import { Button } from 'antdv-next'；样式由组件 cssinjs 自带，可摇树。
-    Components({
-      dts: 'types/components.d.ts',
-      resolvers: [AntdvNextResolver()],
-    }),
-    stripSourcemapForEdge(),
-    mockServerPlugin(),
-    vue(),
-    tailwindcss(),
-  ],
-  resolve: {
-    alias: {
-      // 注意顺序：更长的 '@/c' 必须排在 '@' 之前，否则 '@/c/xxx' 会先被 '@' 当成 src/c/xxx
-      '@/c': fileURLToPath(new URL('./src/components', import.meta.url)),
-      '@': fileURLToPath(new URL('./src', import.meta.url)),
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '')
+  // mock 默认开启（保持既有开发体验）；VITE_USE_MOCK=false 时关闭并走真实后端代理
+  const useMock = env.VITE_USE_MOCK !== 'false'
+  const target = env.VITE_API_TARGET || 'http://localhost:8080'
+
+  return {
+    plugins: [
+      // API 自动导入：ref/computed/watch、useRoute/useRouter、useI18n/t、defineStore/storeToRefs
+      // 生成的声明在 types/auto-imports.d.ts，供 vue-tsc 类型检查
+      AutoImport({
+        imports: ['vue', 'vue-router', '@vueuse/core', 'vue-i18n', 'pinia'],
+        dts: 'types/auto-imports.d.ts',
+      }),
+      // antdv-next 组件按需引入：官方 resolver（内置组件名映射，处理 QRCode/BackTop 等边界）
+      // 模板里 <a-button> → import { Button } from 'antdv-next'；样式由组件 cssinjs 自带，可摇树。
+      Components({
+        dts: 'types/components.d.ts',
+        resolvers: [AntdvNextResolver()],
+      }),
+      stripSourcemapForEdge(),
+      // mock 只在未显式关闭时挂载，避免真实联调时被 mock 抢先拦截
+      ...(useMock ? [mockServerPlugin()] : []),
+      vue(),
+      tailwindcss(),
+    ],
+    resolve: {
+      alias: {
+        // 注意顺序：更长的 '@/c' 必须排在 '@' 之前，否则 '@/c/xxx' 会先被 '@' 当成 src/c/xxx
+        '@/c': fileURLToPath(new URL('./src/components', import.meta.url)),
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
+      },
     },
-  },
-  server: {
-    port: 5173,
-  },
+    server: {
+      port: 5173,
+      // 关闭 mock 后把 /api 代理到真实后端（VITE_API_TARGET 指定地址）
+      // 注意：rewrite 会剥掉 /api 前缀；若后端本身以 /api 为前缀，删掉 rewrite 一行即可
+      proxy: useMock
+        ? undefined
+        : {
+            '/api': {
+              target,
+              changeOrigin: true,
+              rewrite: (path) => path.replace(/^\/api/, ''),
+            },
+          },
+    },
+  }
 })

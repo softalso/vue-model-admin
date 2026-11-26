@@ -17,6 +17,8 @@
 import { useApp } from '@/composables/app'
 import type { ModelApi } from '@/api/model'
 import type { PageResult } from '@/api/http'
+import { normalizePayload, normalizeSearch } from '@/api/normalize'
+import type { ListQuery } from '@/api/core/types'
 import type { TableColumnsType } from 'antdv-next'
 import { toColumns, toSearchFields } from '@/models/fields'
 import type { FieldDef, ModelDef, ModelPermission } from '@/models/types'
@@ -157,18 +159,21 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
   /** 默认折叠列：schema 里 hidden 的字段 */
   const hiddenKeys = ref<string[]>(model.value.fields.filter((f) => f.hidden).map((f) => f.prop))
 
-  /** 平铺出参：查询条件 + pageIndex/pageSize（对齐 mock 后端契约） */
-  const buildParams = (query: Record<string, unknown>, pageIndex: number, pageSize: number) => ({
-    ...query,
-    pageIndex,
-    pageSize,
+  /** 规范查询出参：表单值 → Filter[] + page（分页/排序由传输层按配置编译） */
+  const buildParams = (
+    query: Record<string, unknown>,
+    pageIndex: number,
+    pageSize: number,
+  ): ListQuery => ({
+    ...normalizeSearch(query, model.value.fields),
+    page: { index: pageIndex, size: pageSize },
   })
 
   /** 列表请求：拆行 + 总数 */
   const request = async (
     params: Record<string, unknown>,
   ): Promise<PageResult<Record<string, unknown>>> => {
-    const res = await api.value.list(params)
+    const res = await api.value.list(params as unknown as ListQuery)
     return { rows: res.rows as Record<string, unknown>[], total: res.total }
   }
 
@@ -226,53 +231,16 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
   }
 
   /**
-   * 编辑态空值归一：用户清空字段后必须显式提交空值，
-   * 否则 merge 型更新会把旧值留在记录里。
-   * - 文本 / 长文本：''
-   * - 标签：[]；布尔：false
-   * - 数字 0、布尔 false、空数组等有效值原样保留
-   * - 其余（日期 / 选择 / 文件等）：null
+   * 提交：新增省略空值 / 编辑显式空值 —— 统一由 normalizePayload 处理，
+   * 空值语义只保留一处实现（见 src/api/normalize.ts）。
    */
-  function normalizeEmptyValue(field: FieldDef, value: unknown): unknown {
-    if (value !== '' && value !== undefined && value !== null) return value
-    switch (field.kind) {
-      case 'text':
-      case 'longtext':
-        return ''
-      case 'tag':
-        return []
-      case 'boolean':
-        return false
-      default:
-        return null
-    }
-  }
-
-  /** 新增：空值不提交，交给服务端默认值 */
-  function buildCreatePayload(): Record<string, unknown> {
-    const payload: Record<string, unknown> = {}
-    for (const field of formFields.value) {
-      const v = formModel[field.prop]
-      if (v !== '' && v !== undefined && v !== null) payload[field.prop] = v
-    }
-    return payload
-  }
-
-  /** 编辑：全量提交所有可编辑字段，清空字段显式带上空值 */
-  function buildUpdatePayload(): Record<string, unknown> {
-    const payload: Record<string, unknown> = {}
-    for (const field of formFields.value) {
-      payload[field.prop] = normalizeEmptyValue(field, formModel[field.prop])
-    }
-    return payload
-  }
-
-  /** 提交：新增省略空值 / 编辑全量提交 → api → 提示 → 关闭 → 刷新 */
   async function submitForm(): Promise<void> {
     formSubmitting.value = true
     try {
       const id = editingId.value
-      const payload = id !== null ? buildUpdatePayload() : buildCreatePayload()
+      const payload = normalizePayload(formModel, formFields.value, {
+        mode: id !== null ? 'edit' : 'create',
+      })
       if (id !== null) {
         await api.value.update(id, payload)
         message.success(t('modelCrud.updateSuccess'))

@@ -95,6 +95,11 @@ export const messages = {
     timeout: '请求超时，请稍后重试',
     httpError: '请求错误',
     emptyData: '响应缺少数据',
+    unauthorized: '登录已过期，请重新登录',
+    forbidden: '无权限访问',
+    conflict: '数据冲突，请刷新后重试',
+    rateLimit: '请求过于频繁，请稍后重试',
+    serverError: '服务异常，请稍后重试',
   },
   proSearch: {
     search: '查询',

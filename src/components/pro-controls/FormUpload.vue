@@ -10,7 +10,7 @@
     :list-type="listType"
     :disabled="disabled"
     :before-upload="beforeUpload"
-    :custom-request="customRequest"
+    :custom-request="resolvedCustomRequest"
     v-bind="nativeProps"
     @change="onUploadChange"
     @error="onUploadError"
@@ -49,6 +49,7 @@
  */
 import type { UploadChangeParam, UploadFile, UploadProps } from 'antdv-next'
 import { PlusOutlined, UploadOutlined } from '@antdv-next/icons'
+import { request } from '@/api/http'
 import type { FileItem, UploadValueMode } from './uploadValue'
 import { resolveUploadValue, serializeUploadValue } from './uploadValue'
 
@@ -124,10 +125,50 @@ const isMultiple = computed(
   () => props.multiple ?? (props.maxCount !== undefined && props.maxCount > 1),
 )
 
-/** 判断是否为图片（用于非 text 列表渲染判断，保持与 a-upload 语义一致） */
-function isImageUrl(file: UploadFile): boolean {
-  const url = file.url ?? file.thumbUrl ?? ''
-  return /\.(png|jpe?g|gif|webp|svg|bmp|avif)$/i.test(url) || /^data:image\//.test(url)
+type UploadRequestOption = Parameters<NonNullable<UploadProps['customRequest']>>[0]
+
+/** 上传路径：action 兼容旧写法 /api/files，统一去掉 /api 前缀交给 baseURL */
+function uploadPath(): string {
+  const action = typeof props.action === 'string' ? props.action : '/files'
+  return action.replace(/^\/api(?=\/)/, '') || '/files'
+}
+
+/**
+ * 默认上传：走统一传输层（鉴权、超时、错误归一、取消都在基座里），
+ * 替代 a-upload 直传；外部传入 customRequest 时仍可完全接管。
+ */
+async function defaultUpload(options: UploadRequestOption) {
+  const form = new FormData()
+  const file = options.file as File
+  form.append(props.name, file, file.name)
+
+  try {
+    const data = await request<{ url?: string }>({
+      method: 'POST',
+      url: uploadPath(),
+      body: form,
+      bodyType: 'multipart',
+      timeout: 60_000,
+      onUploadProgress: (event) => {
+        if (!event.total) return
+        options.onProgress?.({ percent: Math.round((event.loaded / event.total) * 100) })
+      },
+    })
+    options.onSuccess?.(data)
+  } catch (error) {
+    options.onError?.(error as Error)
+  }
+}
+
+const resolvedCustomRequest = computed(() => props.customRequest ?? defaultUpload)
+
+/**
+ * 已完成项的真实 url：只认服务端地址，禁止把 antd 的 thumbUrl（data URL）写回业务字段。
+ */
+function doneUrl(file: UploadFile): string | undefined {
+  const url = typeof file.url === 'string' ? file.url : undefined
+  if (!url || url.startsWith('data:')) return undefined
+  return url
 }
 
 /** 由 value 重建回显文件列表（编辑态打开、或外部 value 变化时调用） */
@@ -145,9 +186,9 @@ function buildFileListFromValue(): UploadFile[] {
 
 /** 把当前 fileList 中「已完成的 url 部分」序列化成 value（用于与 props.value 比对） */
 function currentValueOf(): unknown {
-  const done = fileList.value.filter((f) => f.status === 'done' && typeof f.url === 'string')
+  const done = fileList.value.filter((f) => f.status === 'done' && doneUrl(f))
   const items: FileItem[] = done.map((f) => ({
-    url: (isImageUrl(f) && f.thumbUrl ? f.thumbUrl : f.url) as string,
+    url: doneUrl(f) as string,
     name: f.name,
     size: f.size,
     ext: f.url?.includes('.') ? f.url.split('.').pop() : undefined,
@@ -175,8 +216,8 @@ watch(
  * 这里按契约解包：response.data.url → 回填 file.url，picture-card 才能渲染缩略图。
  */
 function resolveUploadedUrl(file: UploadFile): { url?: string; thumbUrl?: string } {
-  const resp = file.response as { data?: { url?: unknown } } | undefined
-  const rawUrl = resp?.data?.url
+  const resp = file.response as { data?: { url?: unknown }; url?: unknown } | undefined
+  const rawUrl = resp?.data?.url ?? resp?.url
   const url =
     typeof rawUrl === 'string' ? rawUrl : typeof file.url === 'string' ? file.url : undefined
   return { url, thumbUrl: typeof file.thumbUrl === 'string' ? file.thumbUrl : undefined }
@@ -198,9 +239,9 @@ function onUploadChange({ fileList: list }: UploadChangeParam<UploadFile>) {
     }
   }
   emit('change', list)
-  const done = list.filter((f) => f.status === 'done' && typeof f.url === 'string')
+  const done = list.filter((f) => f.status === 'done' && doneUrl(f))
   const items: FileItem[] = done.map((f) => {
-    const url = isImageUrl(f) && f.thumbUrl ? f.thumbUrl : (f.url as string)
+    const url = doneUrl(f) as string
     return {
       url,
       name: f.name,

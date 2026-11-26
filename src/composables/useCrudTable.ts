@@ -192,16 +192,24 @@ export function useCrudTable<Row, TParams = DefaultCrudParams>(
     return buildParamsImpl(queryBase.value, pageIndex.value, pageSize.value)
   }
 
+  /** 请求序号：快速翻页/连续搜索时只认最后一次结果（latest-wins） */
+  let runSeq = 0
+
   /** 唯一的数据入口：按当前状态发请求并回填 */
   async function run(): Promise<void> {
+    const seq = ++runSeq
     loading.value = true
     try {
       const res = await request(buildParams())
+      if (seq !== runSeq) return
       const list = parseResponseImpl(res)
       dataSource.value = list.data
       total.value = list.limit
+    } catch (error) {
+      // 仅最新请求向上抛；过期请求的失败静默丢弃（提示已由传输层统一处理）
+      if (seq === runSeq) throw error
     } finally {
-      loading.value = false
+      if (seq === runSeq) loading.value = false
     }
   }
 

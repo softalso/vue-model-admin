@@ -98,6 +98,11 @@ export const messages: MessageSchema = {
     timeout: 'Request timed out, please try again',
     httpError: 'HTTP error',
     emptyData: 'Response missing data',
+    unauthorized: 'Session expired, please sign in again',
+    forbidden: 'Forbidden',
+    conflict: 'Data conflict, please refresh and retry',
+    rateLimit: 'Too many requests, please retry later',
+    serverError: 'Server error, please retry later',
   },
   proSearch: {
     search: 'Search',
