@@ -8,22 +8,22 @@
 
 ## 一、问题汇总
 
-| 编号 | 级别               | 问题                                                      | 阶段归属                       | 状态                                                          |
-| ---- | ------------------ | --------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------- |
-| R1   | 低（文档口径）     | mock 开关默认值与设计文档表述相反                         | 开关能力属 Phase 4，已提前落地 | ✅ 已修复：§5.11 文案已同步，代码保留默认开启                 |
-| R2   | 中（隐患）         | 写请求重试未强制校验幂等键                                | Phase 1                        | ✅ 已修复：无 Idempotency-Key 的写请求重试归 0                |
-| R3   | 中                 | 排序编译层已实现但 UI 未接线，Q-09 未闭环                 | Phase 2                        | ✅ 已实施：全链路接线，浏览器三态验证通过                     |
-| R4   | 中                 | `useCrudTable` 默认 `buildParams` 未改用规范查询          | 附录 A 要求 / §9.1 迁移期      | ✅ 已按方案 A 落地：`createListQueryParams` + 附录 A 文案更新 |
-| R5   | 中                 | 401 无刷新队列与失败跳登录                                | Phase 4                        | 后续阶段                                                      |
-| R6   | 中                 | ID 全链路 `number` + `Number()` 强转，未字符串化          | Phase 4 前（§10.2 决策项）     | 后续阶段                                                      |
-| R7   | 中                 | 上传缺前端大小限制与 MIME/扩展名白名单（含 SVG 防护）     | Phase 4                        | 后续阶段                                                      |
-| R8   | 低                 | validation 字段级错误未在表单消费                         | Phase 3                        | 后续阶段                                                      |
-| R9   | 低                 | cookie 鉴权未设 `withCredentials` / CSRF                  | 未明确（auth 类型扩展）        | 后续阶段                                                      |
-| R10  | 低                 | 业务错误 traceId 取自请求头而非响应头                     | Phase 1                        | 待修复（小改）                                                |
-| R11  | 低                 | create 空响应未从 `Location` 提取 id                      | Phase 0（E-11）                | 待修复（可选）                                                |
-| R12  | 低                 | `toWire` 未覆盖金额→分、枚举→code、ID→string              | Phase 2/4                      | 随 R6 一并处理                                                |
-| R13  | 低                 | `void crud.load()` 火并遗忘，存在未处理 Promise rejection | 既有模式，§8.3 验收项          | 待修复（小改）                                                |
-| R14  | 低（设计同源隐患） | 非 tag 的 2 元数组一律判为 `between`                      | 与设计 §6.6 伪代码一致，非偏离 | 记录，后续按 kind / 显式标记区分                              |
+| 编号 | 级别               | 问题                                                      | 阶段归属                       | 状态                                                              |
+| ---- | ------------------ | --------------------------------------------------------- | ------------------------------ | ----------------------------------------------------------------- |
+| R1   | 低（文档口径）     | mock 开关默认值与设计文档表述相反                         | 开关能力属 Phase 4，已提前落地 | ✅ 已修复：§5.11 文案已同步，代码保留默认开启                     |
+| R2   | 中（隐患）         | 写请求重试未强制校验幂等键                                | Phase 1                        | ✅ 已修复：无 Idempotency-Key 的写请求重试归 0                    |
+| R3   | 中                 | 排序编译层已实现但 UI 未接线，Q-09 未闭环                 | Phase 2                        | ✅ 已实施：全链路接线，浏览器三态验证通过                         |
+| R4   | 中                 | `useCrudTable` 默认 `buildParams` 未改用规范查询          | 附录 A 要求 / §9.1 迁移期      | ✅ 已按方案 A 落地：`createListQueryParams` + 附录 A 文案更新     |
+| R5   | 中                 | 401 无刷新队列与失败跳登录                                | Phase 4                        | 后续阶段                                                          |
+| R6   | 中                 | ID 全链路 `number` + `Number()` 强转，未字符串化          | Phase 4 前（§10.2 决策项）     | 后续阶段                                                          |
+| R7   | 中                 | 上传缺前端大小限制与 MIME/扩展名白名单（含 SVG 防护）     | Phase 4                        | 后续阶段                                                          |
+| R8   | 低                 | validation 字段级错误未在表单消费                         | Phase 3                        | 后续阶段                                                          |
+| R9   | 低                 | cookie 鉴权未设 `withCredentials` / CSRF                  | 未明确（auth 类型扩展）        | 后续阶段                                                          |
+| R10  | 低                 | 业务错误 traceId 取自请求头而非响应头                     | Phase 1                        | ✅ 已修复：优先取响应头 traceId，回退请求侧值                     |
+| R11  | 低                 | create 空响应未从 `Location` 提取 id                      | Phase 0（E-11）                | 暂不处理（接受现状，无调用方依赖返回 id）                         |
+| R12  | 低                 | `toWire` 未覆盖金额→分、枚举→code、ID→string              | Phase 2/4                      | 待讨论（初评：可能无需实现，见第五节说明）                        |
+| R13  | 低                 | `void crud.load()` 火并遗忘，存在未处理 Promise rejection | 既有模式，§8.3 验收项          | ✅ 已修复：run 不再上抛 ApiError，程序错误仍抛出                  |
+| R14  | 低（设计同源隐患） | 非 tag 的 2 元数组一律判为 `between`                      | 与设计 §6.6 伪代码一致，非偏离 | 待讨论（草拟方案：op 决策上移至 fields.ts，normalizeSearch 消费） |
 
 ## 二、本次 commit 范围内的问题
 
@@ -107,7 +107,7 @@
 
 - `core/http.ts:126` 业务错误分支用 `response.config.headers.get('X-Request-Id')`（前端请求侧生成值）；HTTP 错误分支 `core/errors.ts:120` 用 `response.headers`（后端回传值）。
 - 影响：后端 echo 的 trace id 与请求不同时，业务错误丢失后端 traceId，无法关联后端日志（§5.5/§5.8 traceId 透出）。
-- 方向：优先取 `response.headers` 的 `x-request-id`，回退请求生成值。
+- 已修复：业务错误分支改为 `pickTraceId(response.headers) ?? 请求侧 X-Request-Id`，与 HTTP 错误分支取值顺序一致。
 
 ### R11 create 空响应未从 Location 提取 id（E-11，可选）
 
@@ -124,7 +124,7 @@
 ### R13 未处理的 Promise rejection（§8.3 验收项，既有模式）
 
 - `useCrudTable.run` 对最新请求失败会 `throw`（`useCrudTable.ts:208-211`），`ProCrudPage.vue:255` `void crud.load()` 丢弃 promise，失败时产生未处理 rejection。
-- 本次改动了 `run` 的 catch 行为，建议一并收口：`load`/`search` 等入口内部 `.catch(() => {})`（错误已由传输层 toast），或调用方显式 catch。
+- 本次改动了 `run` 的 catch 行为，已一并收口：`run` 不再上抛 `ApiError`（失败提示已由传输层统一完成），仅非 `ApiError` 的程序错误继续抛出以暴露 bug；`load/search/reset/翻页/排序/refresh` 全部继承该行为，无需调用方逐个 catch。
 
 ### R14 非 tag 的 2 元数组一律判为 between（设计同源隐患，非偏离）
 
@@ -150,6 +150,8 @@
 | R2   | 写请求仅在携带 `Idempotency-Key` 时允许重试，否则 retries 归 0                                                                                                                           | src/api/core/http.ts                                                                                                                                       |
 | R3   | 排序全链路：`BuildParams` 第 4 参 `sort` + `useCrudTable.sort/onSortChange`；`ProTable` 上抛标准化 sorter；`ProCrudPage` 排序变化走 `onSortChange`；`useModelCrud` 合入 `ListQuery.sort` | src/composables/useCrudTable.ts、src/components/pro-table/ProTable.vue、src/components/pro-crud/ProCrudPage.vue、src/components/model-crud/useModelCrud.ts |
 | R4   | 新增 `createListQueryParams(fields)` 规范查询构建器，`useModelCrud` 复用；附录 A 文案同步（旧嵌套 `page` 默认值保留至迁移完成）                                                          | src/composables/useCrudTable.ts、docs/api-integration-design-v2-2026-11-26.md                                                                              |
+| R10  | 业务错误分支优先取响应头 `x-request-id`（复用 `pickTraceId`），回退请求侧生成值                                                                                                          | src/api/core/http.ts、src/api/core/errors.ts                                                                                                               |
+| R13  | `run` 捕获后不再上抛 `ApiError`（失败已由传输层提示），仅非 `ApiError` 的程序错误继续抛出；`void crud.load()` 等火并遗忘调用不再产生未处理 rejection                                     | src/composables/useCrudTable.ts                                                                                                                            |
 
 验证：
 
