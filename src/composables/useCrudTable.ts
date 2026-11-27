@@ -306,7 +306,7 @@ export function useCrudTable<Row, TParams = DefaultCrudParams>(
 }
 
 /**
- * 规范查询出参构建器：模型字段元数据 → ListQuery（filters/keyword + page + sort）。
+ * 规范查询出参构建器：模型字段元数据 → ListQuery（filters + page + sort）。
  * 供走 createTableApi 的页面显式接入；旧默认嵌套 page 形状保留至迁移完成（设计附录 A / §9.1）。
  */
 export function createListQueryParams(fields: FieldDef[]): BuildParams<ListQuery> {

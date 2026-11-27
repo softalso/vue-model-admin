@@ -9,6 +9,7 @@
  */
 import type {
   ApiConfig,
+  CompareOp,
   Filter,
   ListQuery,
   PageInput,
@@ -90,9 +91,27 @@ export function compileFilters(filters: Filter[], config: ApiConfig): QueryParam
           Object.assign(params, config.query.range(filter.field, filter.value))
         }
         break
+      case 'ne':
+      case 'gt':
+      case 'gte':
+      case 'lt':
+      case 'lte':
+        Object.assign(params, compileCompare(filter, config))
+        break
     }
   }
   return params
+}
+
+/** 比较过滤编译：suffix → field__gte；函数 → 后端专属键名 */
+function compileCompare(
+  filter: { field: string; op: CompareOp; value: Scalar },
+  config: ApiConfig,
+): QueryParams {
+  if (config.query.compare === 'suffix') {
+    return { [`${filter.field}__${filter.op}`]: filter.value }
+  }
+  return config.query.compare(filter.field, filter.op, filter.value)
 }
 
 /** 规范查询 → 扁平参数：关键字 + 过滤 + 分页 + 排序 */

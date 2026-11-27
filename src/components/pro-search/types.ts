@@ -1,4 +1,5 @@
 import type { Rule } from 'antdv-next'
+import type { FilterOp } from '@/api/core/types'
 
 /** 查询区字段类型 */
 export type SearchFieldType =
@@ -27,6 +28,12 @@ export interface SearchField {
   label: string
   /** 控件类型 */
   type?: SearchFieldType
+  /**
+   * 该字段生成的过滤操作符（eq/like/in/between/ne/gt/gte/lt/lte）。
+   * 缺省按 kind 推断：date/datetime 的二元区间 → between；数组 → in；
+   * text/longtext → like；其余 → eq。显式声明优先。
+   */
+  op?: FilterOp
   /** 栅格占位，默认 8（一行 3 个） */
   span?: number
   /** 选项（select 为扁平列表；cascader / tree-select 为树形结构） */

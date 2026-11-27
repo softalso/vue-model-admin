@@ -23,6 +23,7 @@ export const defaultConfig: ApiConfig = {
     pagination: 'pageIndex',
     sort: 'sortTag',
     range: 'repeat',
+    compare: 'suffix',
     keyword: 'keyword',
     boolean: 'true-false',
     date: 'YYYY-MM-DD',

@@ -10,6 +10,7 @@ import type { TableColumnsType } from 'antdv-next'
 
 import type { SearchField } from '@/c/pro-search/types'
 import { loadedOptions, resolveFieldOptions } from './options'
+import { DATETIME_VALUE_FORMAT } from './types'
 import type { FieldDef, FieldKind } from './types'
 
 /** 不参与搜索的 kind（file：文件内容/url 无搜索匹配意义） */
@@ -119,7 +120,7 @@ export function toSearchFields(fields: FieldDef[]): SearchField[] {
       case 'datetime':
         base.type = 'date-range'
         if (field.kind === 'datetime') {
-          base.props = { ...base.props, showTime: true, valueFormat: 'YYYY-MM-DD HH:mm:ss' }
+          base.props = { ...base.props, showTime: true, valueFormat: DATETIME_VALUE_FORMAT }
         }
         break
       case 'number':

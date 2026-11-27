@@ -17,7 +17,7 @@
 import { useApp } from '@/composables/app'
 import type { ModelApi } from '@/api/model'
 import type { PageResult } from '@/api/http'
-import { normalizePayload } from '@/api/normalize'
+import { fromWireRecord, normalizePayload } from '@/api/normalize'
 import type { ListQuery, SortInput } from '@/api/core/types'
 import { createListQueryParams } from '@/composables/useCrudTable'
 import type { TableColumnsType } from 'antdv-next'
@@ -206,7 +206,8 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
   function openEdit(record: Record<string, unknown>) {
     editingId.value = Number(record[model.value.rowKey ?? 'id'])
     clearForm()
-    Object.assign(formModel, record)
+    // 回填与提交对称：线值 → 表单值（日期等按字段 wireFormat / 控件格式归一）
+    Object.assign(formModel, fromWireRecord(record, formFields.value))
     formOpen.value = true
   }
 

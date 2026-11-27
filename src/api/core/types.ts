@@ -18,12 +18,19 @@ export type PageInput = { index: number; size: number }
 
 export type SortInput = { field: string; order: 'asc' | 'desc' }
 
-/** 字段级过滤：显式表达 eq/in/like/between，不再靠「同键重复两次」猜语义 */
+/** 比较类操作符：结构化比较过滤 */
+export type CompareOp = 'ne' | 'gt' | 'gte' | 'lt' | 'lte'
+
+/** 字段级过滤：显式表达 eq/ne/比较/in/like/between，不再靠「同键重复两次」猜语义 */
 export type Filter =
   | { field: string; op: 'eq'; value: Scalar }
+  | { field: string; op: CompareOp; value: Scalar }
   | { field: string; op: 'in'; value: Scalar[] }
   | { field: string; op: 'like'; value: string }
   | { field: string; op: 'between'; value: [Scalar, Scalar] }
+
+/** 过滤操作符全集（normalize 推断与字段级 searchOptions.op 声明共用） */
+export type FilterOp = Filter['op']
 
 /** 规范化查询模型：可序列化、可存 URL、可跨组件复用 */
 export type ListQuery = {
@@ -48,11 +55,16 @@ export type SortMode = 'sortTag' | 'sort' | 'ordering' | ((sort: SortInput[]) =>
 /** 区间词汇：repeat 为默认（field=a&field=b），其余走后端专属函数（如 fieldFrom/fieldTo） */
 export type RangeMode = 'repeat' | ((field: string, range: [Scalar, Scalar]) => QueryParams)
 
+/** 比较词汇：suffix = field__gte=10；函数 = 后端专属键名（如 fieldGte / field_gte） */
+export type CompareMode = 'suffix' | ((field: string, op: CompareOp, value: Scalar) => QueryParams)
+
 export type QueryConfig = {
   arrayFormat: ArrayFormat
   pagination: PaginationMode
   sort: SortMode
   range: RangeMode
+  /** 比较词汇：suffix = field__gte=10；函数 = 后端专属键名 */
+  compare: CompareMode
   /** 全文关键字参数名（q / keyword / search） */
   keyword: string
   boolean: 'true-false' | '1-0'

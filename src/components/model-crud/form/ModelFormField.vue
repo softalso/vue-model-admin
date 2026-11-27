@@ -47,7 +47,7 @@
         v-else-if="field.kind === 'date'"
         v-model:value="model[field.prop] as string | undefined"
         class="w-full"
-        value-format="YYYY-MM-DD"
+        :value-format="DATE_VALUE_FORMAT"
         v-bind="formPropsFrom(field)"
       />
       <a-date-picker
@@ -55,7 +55,7 @@
         v-model:value="model[field.prop] as string | undefined"
         class="w-full"
         show-time
-        value-format="YYYY-MM-DD HH:mm:ss"
+        :value-format="DATETIME_VALUE_FORMAT"
         v-bind="formPropsFrom(field)"
       />
       <a-input-number
@@ -115,6 +115,7 @@ import { useApp } from '@/composables/app'
 import FormUpload from '@/c/pro-controls/FormUpload.vue'
 import { resolveFormComponent } from '@/c/pro-controls/map'
 import { loadedFormOptions } from '@/models/options'
+import { DATE_VALUE_FORMAT, DATETIME_VALUE_FORMAT } from '@/models/types'
 import type { FieldDef, FieldRenderState, ModelOption, SearchOption } from '@/models/types'
 import { FormUploadKey } from './keys'
 

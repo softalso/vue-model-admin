@@ -3,7 +3,8 @@
  *
  * 统一契约（与前端 src/api/http.ts 拦截器约定对齐）：
  * - GET    /api/users?name=张&status=active&pageIndex=1&pageSize=10&sortTag=id&sortDir=desc
- *   → { code, rows, total }（过滤支持：单值精确 / tag 数组任意命中 / 日期或数字范围）
+ *   → { code, rows, total }（过滤支持：单值精确 / tag 数组任意命中 / 日期或数字范围 /
+ *     field__ne|gt|gte|lt|lte 比较）
  * - POST   /api/users      body=业务字段（不含 id）→ { code, data: 新行 }
  * - PUT    /api/users/:id  body=部分字段 → { code, data: 合并后行 }
  * - DELETE /api/users/:id  → { code }
@@ -258,10 +259,58 @@ function matchesField(row: Row, field: string, candidates: string[]): boolean {
   return String(actual) === clean[0]
 }
 
-/** 白名单过滤：遍历参与字段，全部满足才算命中 */
+/** 比较操作符参数：field__gte=10（与前端 compare: 'suffix' 对齐） */
+const COMPARE_PARAM = /^(.+)__(ne|gt|gte|lt|lte)$/
+
+/** 比较过滤：数字优先，非数字按字符串字典序（日期可直接比较） */
+function matchesCompare(actual: unknown, op: string, raw: string): boolean {
+  const actualNum = Number(actual)
+  const rawNum = Number(raw)
+  if (Number.isFinite(actualNum) && Number.isFinite(rawNum)) {
+    if (op === 'ne') return actualNum !== rawNum
+    if (op === 'gt') return actualNum > rawNum
+    if (op === 'gte') return actualNum >= rawNum
+    if (op === 'lt') return actualNum < rawNum
+    if (op === 'lte') return actualNum <= rawNum
+  }
+  const left = String(actual)
+  if (op === 'ne') return left !== raw
+  if (op === 'gt') return left > raw
+  if (op === 'gte') return left >= raw
+  if (op === 'lt') return left < raw
+  if (op === 'lte') return left <= raw
+  return true
+}
+
+/** 白名单过滤：普通键走 matchesField，`field__op` 键走比较，全部满足才算命中 */
 function applyFilters(rows: Row[], params: URLSearchParams, fields: readonly string[]): Row[] {
+  const allowed = new Set(fields)
+  const entries: Array<{ field: string; op?: string; values: string[] }> = []
+
+  for (const key of new Set(params.keys())) {
+    const compare = COMPARE_PARAM.exec(key)
+    if (compare) {
+      if (allowed.has(compare[1])) {
+        entries.push({
+          field: compare[1],
+          op: compare[2],
+          values: params.getAll(key).filter((value) => value !== ''),
+        })
+      }
+      continue
+    }
+    if (allowed.has(key)) {
+      entries.push({ field: key, values: params.getAll(key) })
+    }
+  }
+
   return rows.filter((row) =>
-    fields.every((field) => matchesField(row, field, params.getAll(field))),
+    entries.every(({ field, op, values }) => {
+      const actual = (row as Record<string, unknown>)[field]
+      return op
+        ? values.every((value) => matchesCompare(actual, op, value))
+        : matchesField(row, field, values)
+    }),
   )
 }
 

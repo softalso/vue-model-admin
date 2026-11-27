@@ -12,6 +12,13 @@
 import type { ColProps, Rule, TableColumnType } from 'antdv-next'
 import type { SearchField } from '@/c/pro-search/types'
 
+/**
+ * 表单控件默认的时间值格式：控件产出与 fromWire 回填共用同一份常量，
+ * 避免组件与 normalize 两处硬编码导致格式漂移。
+ */
+export const DATE_VALUE_FORMAT = 'YYYY-MM-DD'
+export const DATETIME_VALUE_FORMAT = 'YYYY-MM-DD HH:mm:ss'
+
 /** 字段表现类型：决定表格单元格、搜索控件、表单控件三处渲染 */
 export type FieldKind =
   /** 短文本：搜索/表单用 a-input，单元格默认文本 */
@@ -174,6 +181,12 @@ export interface FieldDef {
    * 都不配时表单回退到：字段级 optionsRequest → 静态 field.options → kind 默认控件。
    */
   formOptions?: FormOptions
+  /**
+   * date/datetime 的线格式（后端契约），可选。
+   * 缺省：字符串按控件产出原样下发/回填（不猜粒度）；Date/dayjs 走 apiConfig 兜底。
+   * 声明后：提交时按控件格式解析并格式化到本格式，回填时反向解析到控件格式。
+   */
+  wireFormat?: string
   /** 新增弹窗的初始值（编辑时被行数据覆盖） */
   defaultValue?: unknown
   /** 新增/编辑弹窗校验规则（追加在 required 之后，antd Rule 形状） */
