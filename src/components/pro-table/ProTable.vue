@@ -89,6 +89,7 @@
 <script setup lang="ts">
 import { UnorderedListOutlined } from '@antdv-next/icons'
 import type { TableColumnsType, TablePaginationConfig, TableProps } from 'antdv-next'
+import type { SortInput } from '@/api/core/types'
 import { computed, ref, useAttrs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
@@ -192,8 +193,8 @@ const props = withDefaults(
 const emit = defineEmits<{
   /** 勾选变化（受控同步） */
   'update:selectedRowKeys': [keys: RowKey[]]
-  /** 分页/条数变化：统一为 change 事件（current/pageSize），由上层判断走哪条 */
-  change: [current: number, pageSize: number]
+  /** 分页/条数/列排序变化：统一为 change 事件（current/pageSize/sort），由上层判断走哪条 */
+  change: [current: number, pageSize: number, sort: SortInput[]]
   /** 受控隐藏列同步 */
   'update:columnHiddenKeys': [keys: string[]]
   /** 行排序完成：交给页面决定「调后端 / 存本地 / 忽略」 */
@@ -438,11 +439,34 @@ const paginationConfig = computed<TableProps['pagination']>(() => {
   }
 })
 
-/** a-table @change：pager 同时承载页码与条数变化，从中提取 current/pageSize */
-function onTableChange(pager: TablePaginationConfig) {
+/** antd 排序回传的最小结构：单列对象 / 多列数组；仅 ascend/descend 为有效排序 */
+interface SorterLike {
+  field?: unknown
+  order?: unknown
+}
+
+/** antd sorter → 规范排序 SortInput[]；取消排序（order 为空）自然得到空数组 */
+function toSortInputs(sorter: unknown): SortInput[] {
+  const list = (Array.isArray(sorter) ? sorter : [sorter]) as Array<SorterLike | undefined>
+  const result: SortInput[] = []
+  for (const item of list) {
+    if (!item || item.field == null) continue
+    if (item.order !== 'ascend' && item.order !== 'descend') continue
+    result.push({ field: String(item.field), order: item.order === 'descend' ? 'desc' : 'asc' })
+  }
+  return result
+}
+
+/** a-table @change：pager 承载页码/条数，sorter 承载列排序，一并上抛 */
+function onTableChange(pager: TablePaginationConfig, _filters: unknown, sorter: unknown) {
   const fallback =
     props.pagination && typeof props.pagination === 'object' ? props.pagination : undefined
-  emit('change', pager?.current ?? 1, pager?.pageSize ?? fallback?.pageSize ?? 20)
+  emit(
+    'change',
+    pager?.current ?? 1,
+    pager?.pageSize ?? fallback?.pageSize ?? 20,
+    toSortInputs(sorter),
+  )
 }
 
 // 表格滚动：页面通过 $attrs 传 scroll 则完全听它的；

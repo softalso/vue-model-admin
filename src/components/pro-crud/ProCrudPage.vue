@@ -54,6 +54,7 @@ import ProSearch from '@/c/pro-search/ProSearch.vue'
 import type { ProSearchExpose, SearchField } from '@/c/pro-search/types'
 import ProTable from '@/c/pro-table/ProTable.vue'
 import type { ProTableExpose, RowSortResult } from '@/c/pro-table/types'
+import type { SortInput } from '@/api/core/types'
 import {
   useCrudTable,
   type BuildParams,
@@ -237,7 +238,12 @@ async function onReset() {
   await crud.reset()
 }
 
-async function onPageSelect(current: number, size: number) {
+async function onPageSelect(current: number, size: number, nextSort: SortInput[]) {
+  // 排序变化优先：更新排序并页码回 1；翻页/改条数时 antd 会带回当前排序，值不变则走分页逻辑
+  if (JSON.stringify(nextSort) !== JSON.stringify(crud.sort.value)) {
+    await crud.onSortChange(nextSort)
+    return
+  }
   // a-table 分页 change 会带出 current 与 pageSize，尺寸变化优先于页码
   if (size !== currentPageSize.value) {
     await crud.onPageSizeChange(size)

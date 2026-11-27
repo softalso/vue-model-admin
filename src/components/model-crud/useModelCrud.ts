@@ -17,8 +17,9 @@
 import { useApp } from '@/composables/app'
 import type { ModelApi } from '@/api/model'
 import type { PageResult } from '@/api/http'
-import { normalizePayload, normalizeSearch } from '@/api/normalize'
-import type { ListQuery } from '@/api/core/types'
+import { normalizePayload } from '@/api/normalize'
+import type { ListQuery, SortInput } from '@/api/core/types'
+import { createListQueryParams } from '@/composables/useCrudTable'
 import type { TableColumnsType } from 'antdv-next'
 import { toColumns, toSearchFields } from '@/models/fields'
 import type { FieldDef, ModelDef, ModelPermission } from '@/models/types'
@@ -61,6 +62,7 @@ export interface UseModelCrudReturn {
     query: Record<string, unknown>,
     pageIndex: number,
     pageSize: number,
+    sort?: SortInput[],
   ) => Record<string, unknown>
   request: (params: Record<string, unknown>) => Promise<PageResult<Record<string, unknown>>>
   // ---- 表单状态（ModelFormModal 消费）----
@@ -159,15 +161,13 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
   /** 默认折叠列：schema 里 hidden 的字段 */
   const hiddenKeys = ref<string[]>(model.value.fields.filter((f) => f.hidden).map((f) => f.prop))
 
-  /** 规范查询出参：表单值 → Filter[] + page（分页/排序由传输层按配置编译） */
+  /** 规范查询出参：表单值 → Filter[] + page + sort（分页/排序由传输层按配置编译） */
   const buildParams = (
     query: Record<string, unknown>,
     pageIndex: number,
     pageSize: number,
-  ): ListQuery => ({
-    ...normalizeSearch(query, model.value.fields),
-    page: { index: pageIndex, size: pageSize },
-  })
+    sort: SortInput[] = [],
+  ): ListQuery => createListQueryParams(model.value.fields)(query, pageIndex, pageSize, sort)
 
   /** 列表请求：拆行 + 总数 */
   const request = async (

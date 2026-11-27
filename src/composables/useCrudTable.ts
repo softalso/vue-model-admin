@@ -1,6 +1,10 @@
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
 
+import { normalizeSearch } from '@/api/normalize'
+import type { ListQuery, SortInput } from '@/api/core/types'
+import type { FieldDef } from '@/models/types'
+
 /** 行唯一键：antd 表格 rowKey 的可选类型（number 常用于序号型主键） */
 export type RowKey = string | number
 
@@ -30,6 +34,8 @@ export type BuildParams<TParams = DefaultCrudParams> = (
   query: Record<string, unknown>,
   pageIndex: number,
   pageSize: number,
+  /** 当前排序（规范模型）；旧三参实现仍兼容，忽略即不带排序 */
+  sort: SortInput[],
 ) => TParams
 
 /**
@@ -139,6 +145,10 @@ export interface UseCrudTableReturn<Row> {
   onPageSizeChange: (size: number) => Promise<void>
   /** 手动触发当前页刷新（如删除后） */
   refresh: () => Promise<void>
+  /** 当前排序（规范模型，经 buildParams 第 4 参带入请求） */
+  sort: Readonly<Ref<SortInput[]>>
+  /** 列排序变化：更新排序、页码回 1 并重查（空数组 = 取消排序） */
+  onSortChange: (sort: SortInput[]) => Promise<void>
   /** 清空勾选 */
   clearSelection: () => void
   /** 构建当前查询参数（经出参适配器；供 request 拼接或页面自定义调用） */
@@ -174,6 +184,9 @@ export function useCrudTable<Row, TParams = DefaultCrudParams>(
   /** 当前实际生效的查询条件基（不含 page） */
   const queryBase = ref<SearchParams>({})
 
+  /** 当前排序：与分页同级，翻页/搜索/刷新都保留（reset 也不清，与 pageSize 行为一致） */
+  const sort = ref<SortInput[]>([])
+
   const hasSelection = computed(() => selectedRowKeys.value.length > 0)
   const selectionCount = computed(() => selectedRowKeys.value.length)
 
@@ -187,9 +200,9 @@ export function useCrudTable<Row, TParams = DefaultCrudParams>(
     parseListResponse(res) as ListResult<Row>
   const parseResponseImpl = parseResponse ?? defaultParseResponse
 
-  /** 拼接请求参数：查询条件 + 分页（经出参适配器） */
+  /** 拼接请求参数：查询条件 + 分页 + 排序（经出参适配器） */
   function buildParams(): TParams {
-    return buildParamsImpl(queryBase.value, pageIndex.value, pageSize.value)
+    return buildParamsImpl(queryBase.value, pageIndex.value, pageSize.value, sort.value)
   }
 
   /** 请求序号：快速翻页/连续搜索时只认最后一次结果（latest-wins） */
@@ -248,6 +261,13 @@ export function useCrudTable<Row, TParams = DefaultCrudParams>(
     await run()
   }
 
+  /** 列排序变化：记录排序、页码回 1、重新拉取 */
+  async function onSortChange(next: SortInput[]): Promise<void> {
+    sort.value = next
+    pageIndex.value = 1
+    await run()
+  }
+
   /** 当前页刷新（数据变更后） */
   async function refresh(): Promise<void> {
     await run()
@@ -275,7 +295,21 @@ export function useCrudTable<Row, TParams = DefaultCrudParams>(
     onPageChange,
     onPageSizeChange,
     refresh,
+    sort,
+    onSortChange,
     clearSelection,
     buildParams,
   }
+}
+
+/**
+ * 规范查询出参构建器：模型字段元数据 → ListQuery（filters/keyword + page + sort）。
+ * 供走 createTableApi 的页面显式接入；旧默认嵌套 page 形状保留至迁移完成（设计附录 A / §9.1）。
+ */
+export function createListQueryParams(fields: FieldDef[]): BuildParams<ListQuery> {
+  return (query, pageIndex, pageSize, sort) => ({
+    ...normalizeSearch(query, fields),
+    page: { index: pageIndex, size: pageSize },
+    ...(sort.length ? { sort } : {}),
+  })
 }
