@@ -94,7 +94,12 @@ export function createHttp(baseConfig: ApiConfig): HttpClient {
       onUploadProgress: options.onUploadProgress,
     }
 
-    const retries = resolveRetries(options.retry ?? (isIdempotent(method) ? true : false))
+    // 写请求仅当携带 Idempotency-Key 时才允许重试：超时 ≠ 后端未处理，
+    // 无幂等键的自动重试可能把一次创建变成两次（设计 §5.9）。
+    const allowRetry = isIdempotent(method) || Boolean(options.idempotencyKey)
+    const retries = allowRetry
+      ? resolveRetries(options.retry ?? (isIdempotent(method) ? true : false))
+      : 0
 
     try {
       // 4) 执行 + 重试：错误先归一为 ApiError，重试层只认瞬时故障
