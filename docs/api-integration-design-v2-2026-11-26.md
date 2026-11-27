@@ -599,10 +599,12 @@ server: {
 },
 ```
 
-mock 插件只在显式开启时挂载：
+mock 插件开发期默认开启（当前无真实后端，保证开箱即可调试）；联调 / 接真实后端时显式设 `VITE_USE_MOCK=false` 关闭并走上方代理，避免 mock 抢先拦截真实请求：
 
 ```ts
-plugins: [...(process.env.VITE_USE_MOCK === 'true' ? [mockServerPlugin()] : [])]
+// vite.config.ts（与实现一致：loadEnv 读取，显式 'false' 才关闭）
+const useMock = env.VITE_USE_MOCK !== 'false'
+plugins: [...(useMock ? [mockServerPlugin()] : [])]
 ```
 
 ---
@@ -1121,26 +1123,28 @@ await request({
 
 ## 附录 A：收敛版文件清单
 
-| 文件                                           | 动作 | 说明                                                         |
-| ---------------------------------------------- | ---- | ------------------------------------------------------------ |
-| `src/api/core/types.ts`                        | 新增 | `ListQuery`/`Filter`/`ApiConfig`/`ApiError`/`RequestOptions` |
-| `src/api/core/query.ts`                        | 新增 | query 编码与分页/排序编译                                    |
-| `src/api/core/body.ts`                         | 新增 | JSON/form/multipart 编码                                     |
-| `src/api/core/errors.ts`                       | 新增 | `ApiError` 与归一化                                          |
-| `src/api/core/http.ts`                         | 新增 | `createHttp` 工厂 + `request`                                |
-| `src/api/core/cancel.ts`                       | 新增 | 取消键                                                       |
-| `src/api/core/retry.ts`                        | 新增 | 退避与重试                                                   |
-| `src/api/config.ts`                            | 新增 | `defaultConfig` + `springConfig` 示例                        |
-| `src/api/normalize.ts`                         | 新增 | `normalizeSearch` / `normalizePayload` / `toWire`            |
-| `src/api/table.ts`                             | 新增 | `createTableApi` helper                                      |
-| `src/api/http.ts`                              | 修改 | 改为 core 的兼容薄封装                                       |
-| `src/api/model.ts`                             | 修改 | 改为调用 `createTableApi`，签名不变                          |
-| `src/composables/useCrudTable.ts`              | 修改 | 接入取消/序号；默认 `buildParams` 改用规范查询               |
-| `src/components/model-crud/useModelCrud.ts`    | 修改 | 使用 `normalizePayload`，删除重复空值逻辑                    |
-| `src/components/pro-search/ProSearch.vue`      | 修改 | `onFinish` 调用 `normalizeSearch`（或由页面调用）            |
-| `src/components/pro-controls/FormUpload.vue`   | 修改 | `customRequest` 走统一传输层，禁止 `thumbUrl` 回写           |
-| `vite.config.ts`                               | 修改 | API proxy + mock 开关 + 环境变量                             |
-| `docs/api-integration-design-v2-2026-11-26.md` | 新增 | 本文                                                         |
+| 文件                                           | 动作 | 说明                                                                                                               |
+| ---------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------------ |
+| `src/api/core/types.ts`                        | 新增 | `ListQuery`/`Filter`/`ApiConfig`/`ApiError`/`RequestOptions`                                                       |
+| `src/api/core/query.ts`                        | 新增 | query 编码与分页/排序编译                                                                                          |
+| `src/api/core/body.ts`                         | 新增 | JSON/form/multipart 编码                                                                                           |
+| `src/api/core/errors.ts`                       | 新增 | `ApiError` 与归一化                                                                                                |
+| `src/api/core/http.ts`                         | 新增 | `createHttp` 工厂 + `request`                                                                                      |
+| `src/api/core/cancel.ts`                       | 新增 | 取消键                                                                                                             |
+| `src/api/core/retry.ts`                        | 新增 | 退避与重试                                                                                                         |
+| `src/api/config.ts`                            | 新增 | `defaultConfig` + `springConfig` 示例                                                                              |
+| `src/api/normalize.ts`                         | 新增 | `normalizeSearch` / `normalizePayload` / `toWire`                                                                  |
+| `src/api/table.ts`                             | 新增 | `createTableApi` helper                                                                                            |
+| `src/api/http.ts`                              | 修改 | 改为 core 的兼容薄封装                                                                                             |
+| `src/api/model.ts`                             | 修改 | 改为调用 `createTableApi`，签名不变                                                                                |
+| `src/composables/useCrudTable.ts`              | 修改 | 接入取消/序号/排序状态；新增 `createListQueryParams` 规范查询构建器（旧嵌套 `page` 默认值保留至迁移完成，见 §9.1） |
+| `src/components/model-crud/useModelCrud.ts`    | 修改 | 使用 `normalizePayload` + `createListQueryParams`，删除重复空值/查询拼接逻辑                                       |
+| `src/components/pro-table/ProTable.vue`        | 修改 | `change` 事件上抛列排序（标准化为 `SortInput[]`）                                                                  |
+| `src/components/pro-crud/ProCrudPage.vue`      | 修改 | 排序变化接入 `crud.onSortChange`，分页逻辑不变                                                                     |
+| `src/components/pro-search/ProSearch.vue`      | 修改 | `onFinish` 调用 `normalizeSearch`（或由页面调用）                                                                  |
+| `src/components/pro-controls/FormUpload.vue`   | 修改 | `customRequest` 走统一传输层，禁止 `thumbUrl` 回写                                                                 |
+| `vite.config.ts`                               | 修改 | API proxy + mock 开关 + 环境变量                                                                                   |
+| `docs/api-integration-design-v2-2026-11-26.md` | 新增 | 本文                                                                                                               |
 
 ## 附录 B：配置速查
 
