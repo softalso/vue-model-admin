@@ -60,7 +60,7 @@ function pickMessage(data: unknown): string | undefined {
 }
 
 /** 从响应头取 traceId（大小写不敏感） */
-function pickTraceId(headers: unknown): string | undefined {
+export function pickTraceId(headers: unknown): string | undefined {
   if (!headers || typeof headers !== 'object') return undefined
   const record = headers as Record<string, unknown>
   const value = record['x-request-id'] ?? record['X-Request-Id']

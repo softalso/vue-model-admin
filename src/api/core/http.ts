@@ -12,7 +12,7 @@ import { i18n } from '@/locales'
 import { resolveConfig } from '../config'
 import { encodeBody } from './body'
 import { releaseSignal, signalFor } from './cancel'
-import { ApiError, notifyError, toApiError } from './errors'
+import { ApiError, notifyError, pickTraceId, toApiError } from './errors'
 import { compileListQuery, encodeQuery } from './query'
 import { resolveRetries, withRetry } from './retry'
 import type { ApiConfig, HttpMethod, RequestOptions } from './types'
@@ -128,7 +128,9 @@ export function createHttp(baseConfig: ApiConfig): HttpClient {
 
       const businessError = config.response.businessError?.(raw)
       if (businessError) {
-        const traceIdValue = response.config.headers.get('X-Request-Id')
+        // 优先取后端回传的 traceId（同 HTTP 错误分支），回退请求侧生成值
+        const traceIdValue =
+          pickTraceId(response.headers) ?? response.config.headers.get('X-Request-Id')
         const apiError = new ApiError({
           kind: 'business',
           status: response.status,
