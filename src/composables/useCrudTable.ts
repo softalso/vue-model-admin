@@ -1,8 +1,9 @@
 import type { ComputedRef, Ref } from 'vue'
 import { computed, ref } from 'vue'
 
-import { normalizeSearch } from '@/api/normalize'
+import { ApiError } from '@/api/core/errors'
 import type { ListQuery, SortInput } from '@/api/core/types'
+import { normalizeSearch } from '@/api/normalize'
 import type { FieldDef } from '@/models/types'
 
 /** 行唯一键：antd 表格 rowKey 的可选类型（number 常用于序号型主键） */
@@ -219,8 +220,10 @@ export function useCrudTable<Row, TParams = DefaultCrudParams>(
       dataSource.value = list.data
       total.value = list.limit
     } catch (error) {
-      // 仅最新请求向上抛；过期请求的失败静默丢弃（提示已由传输层统一处理）
-      if (seq === runSeq) throw error
+      // 过期请求的失败静默丢弃；最新请求的业务/网络失败已由传输层统一提示，
+      // 这里不再上抛，避免 void load() 等火并遗忘调用产生未处理 rejection（设计 §8.3）。
+      // 非 ApiError 属程序错误，继续抛出以便暴露。
+      if (seq === runSeq && !(error instanceof ApiError)) throw error
     } finally {
       if (seq === runSeq) loading.value = false
     }
