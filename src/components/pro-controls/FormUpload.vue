@@ -50,6 +50,7 @@
 import type { UploadChangeParam, UploadFile, UploadProps } from 'antdv-next'
 import { PlusOutlined, UploadOutlined } from '@antdv-next/icons'
 import { request } from '@/api/http'
+import type { HttpMethod } from '@/api/core/types'
 import type { FileItem, UploadValueMode } from './uploadValue'
 import { resolveUploadValue, serializeUploadValue } from './uploadValue'
 
@@ -133,21 +134,56 @@ function uploadPath(): string {
   return action.replace(/^\/api(?=\/)/, '') || '/files'
 }
 
+/** 上传方法：a-upload 的 method 透传到统一传输层（非 PUT/PATCH 一律 POST） */
+const uploadMethod = computed<HttpMethod>(() => {
+  const raw = typeof props.method === 'string' ? props.method.toUpperCase() : 'POST'
+  return raw === 'PUT' || raw === 'PATCH' ? raw : 'POST'
+})
+
+/** 透传 a-upload 的 data（附加表单字段）与 headers（仅取字符串值） */
+function uploadExtras() {
+  const data = props.nativeProps?.data
+  const extraFields =
+    data && typeof data === 'object' && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : undefined
+
+  const headers = props.nativeProps?.headers
+  const extraHeaders =
+    headers && typeof headers === 'object' && !Array.isArray(headers)
+      ? Object.fromEntries(
+          Object.entries(headers as Record<string, unknown>).filter(
+            (entry): entry is [string, string] => typeof entry[1] === 'string',
+          ),
+        )
+      : undefined
+
+  return { extraFields, extraHeaders }
+}
+
 /**
  * 默认上传：走统一传输层（鉴权、超时、错误归一、取消都在基座里），
  * 替代 a-upload 直传；外部传入 customRequest 时仍可完全接管。
  */
 async function defaultUpload(options: UploadRequestOption) {
+  const { extraFields, extraHeaders } = uploadExtras()
   const form = new FormData()
+  if (extraFields) {
+    for (const [key, value] of Object.entries(extraFields)) {
+      if (value === undefined || value === null) continue
+      form.append(key, typeof value === 'string' ? value : JSON.stringify(value))
+    }
+  }
   const file = options.file as File
   form.append(props.name, file, file.name)
 
   try {
     const data = await request<{ url?: string }>({
-      method: 'POST',
+      method: uploadMethod.value,
       url: uploadPath(),
       body: form,
       bodyType: 'multipart',
+      headers: extraHeaders,
       timeout: 60_000,
       onUploadProgress: (event) => {
         if (!event.total) return
