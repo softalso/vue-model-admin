@@ -84,6 +84,13 @@ export function createHttp(baseConfig: ApiConfig): HttpClient {
           message: "queryPlacement: 'body' 仅适用于 POST/PUT/PATCH 等可携带请求体的方法",
         })
       }
+      // 查询整体进 body 时再显式传 body，编译结果会被覆盖而静默丢失；交给 compile 自定义才算明确意图
+      if (queryInBody && !customCompile && options.body !== undefined) {
+        throw new ApiError({
+          kind: 'contract',
+          message: "queryPlacement: 'body' 时不要再传 body；如需自定义请求体请配置 query.compile",
+        })
+      }
     } catch (error) {
       const apiError =
         error instanceof ApiError
