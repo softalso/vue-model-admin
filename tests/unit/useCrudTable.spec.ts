@@ -7,7 +7,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/core/errors'
 import type { SortInput } from '@/api/core/types'
-import { useCrudTable } from '@/composables/useCrudTable'
+import { createListQueryParams, useCrudTable } from '@/composables/useCrudTable'
+import type { FieldDef } from '@/models/types'
 
 describe('useCrudTable 默认契约', () => {
   it('默认入参是 { ...查询条件, page: { pageIndex, pageSize } }，并回填 data/limit', async () => {
@@ -174,5 +175,28 @@ describe('latest-wins 与错误处理', () => {
     expect(table.selectionCount.value).toBe(2)
     table.clearSelection()
     expect(table.selectedRowKeys.value).toEqual([])
+  })
+})
+
+describe('createListQueryParams', () => {
+  const fields: FieldDef[] = [{ prop: 'name', label: 'name', kind: 'text' }]
+
+  it('搜索值归一为 filters，并附上分页与排序', () => {
+    const build = createListQueryParams(fields)
+
+    expect(build({ name: 'tom' }, 2, 10, [{ field: 'id', order: 'asc' }])).toEqual({
+      filters: [{ field: 'name', op: 'like', value: 'tom' }],
+      page: { index: 2, size: 10 },
+      sort: [{ field: 'id', order: 'asc' }],
+    })
+  })
+
+  it('无排序时不产生 sort 键', () => {
+    const build = createListQueryParams(fields)
+
+    expect(build({}, 1, 20, [])).toEqual({
+      filters: [],
+      page: { index: 1, size: 20 },
+    })
   })
 })
