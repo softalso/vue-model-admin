@@ -2,6 +2,7 @@
  * 查询协议编译与编码。
  *
  * 职责边界：
+ * - compileRequest：规范查询 → { params, body? }，是 table / http 的统一入口
  * - compileListQuery：把规范化 ListQuery 编译成目标后端方言（分页词汇/排序词汇/字段名）
  * - encodeQuery：把扁平键值对编码成 URLSearchParams（数组格式、布尔格式、日期保持字符串）
  *
@@ -10,6 +11,7 @@
 import type {
   ApiConfig,
   CompareOp,
+  CompiledQuery,
   Filter,
   ListQuery,
   PageInput,
@@ -72,6 +74,10 @@ export function compileSort(mode: ApiConfig['query']['sort'], sort: SortInput[])
 
 /** 字段过滤编译：eq/like 走同名参数；in 保留数组交给编码层；between 走区间策略 */
 export function compileFilters(filters: Filter[], config: ApiConfig): QueryParams {
+  const strategy = config.query.filters
+  // 自定义条件形态（如条件数组）：完全交给策略函数，返回值参与平铺合并
+  if (typeof strategy === 'function') return strategy(filters, config)
+
   const params: QueryParams = {}
   for (const filter of filters) {
     switch (filter.op) {
@@ -122,6 +128,21 @@ export function compileListQuery(query: ListQuery, config: ApiConfig): QueryPara
   if (query.page) Object.assign(params, compilePagination(config.query.pagination, query.page))
   if (query.sort?.length) Object.assign(params, compileSort(config.query.sort, query.sort))
   return params
+}
+
+/**
+ * 规范查询 → 最终请求：{ params, body? }。
+ * - 配置了 query.compile：完全交给它（filters / 分页 / 排序 / keyword 都不再执行）；
+ * - 否则：走默认 compileListQuery 得到扁平 params，无独立 body。
+ * 参数放 URL 还是 body 由 RequestOptions.queryPlacement 决定；
+ * compile 返回的 params 恒走 URL、body 恒走请求体。
+ */
+export function compileRequest(query: ListQuery, config: ApiConfig): CompiledQuery {
+  if (config.query.compile) {
+    const compiled = config.query.compile(query, config)
+    return { params: compiled.params ?? {}, body: compiled.body }
+  }
+  return { params: compileListQuery(query, config) }
 }
 
 /** 数组按配置展开：repeat 重复键 / comma 逗号拼接 / bracket 方括号键 */

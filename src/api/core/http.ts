@@ -13,9 +13,9 @@ import { resolveConfig } from '../config'
 import { encodeBody } from './body'
 import { releaseSignal, signalFor } from './cancel'
 import { ApiError, notifyError, pickTraceId, toApiError } from './errors'
-import { compileListQuery, encodeQuery } from './query'
+import { compileRequest, encodeQuery } from './query'
 import { resolveRetries, withRetry } from './retry'
-import type { ApiConfig, HttpMethod, RequestOptions } from './types'
+import type { ApiConfig, CompiledQuery, HttpMethod, RequestOptions } from './types'
 
 export interface HttpClient {
   /** 基座 axios 实例（极端特殊请求可直接使用） */
@@ -64,15 +64,56 @@ export function createHttp(baseConfig: ApiConfig): HttpClient {
     const config = resolveConfig(baseConfig, options.config)
     const method = options.method ?? 'GET'
 
-    // 1) query：规范查询编译 + 已编译参数合并，统一编码为 URLSearchParams
+    // 1) query：编译 + 放置。扩展函数（filters/compile）是用户代码，异常也要收敛为 ApiError
+    const queryInBody = options.queryPlacement === 'body' && Boolean(options.query)
+    const customCompile = Boolean(config.query.compile)
+
+    let compiled: CompiledQuery | undefined
+    try {
+      compiled = options.query ? compileRequest(options.query, config) : undefined
+      if (compiled?.body !== undefined && (method === 'GET' || method === 'HEAD')) {
+        throw new ApiError({
+          kind: 'contract',
+          message:
+            'query.compile 返回了 body，但 GET/HEAD 无法携带请求体；请改用 POST 并设置 queryPlacement',
+        })
+      }
+      if (queryInBody && (method === 'GET' || method === 'HEAD')) {
+        throw new ApiError({
+          kind: 'contract',
+          message: "queryPlacement: 'body' 仅适用于 POST/PUT/PATCH 等可携带请求体的方法",
+        })
+      }
+    } catch (error) {
+      const apiError =
+        error instanceof ApiError
+          ? error
+          : new ApiError({
+              kind: 'contract',
+              message: `查询编译失败：${error instanceof Error ? error.message : String(error)}`,
+            })
+      notifyError(apiError, options.silent)
+      throw apiError
+    }
+
+    const compiledParams = compiled?.params ?? {}
+    // M-02：自定义 compile 的 params 始终走 URL；默认扁平结果才按 placement 整体进 body
     const queryParams = {
       ...(options.params ?? {}),
-      ...(options.query ? compileListQuery(options.query, config) : {}),
+      ...(queryInBody && !customCompile ? {} : compiledParams),
     }
     const search = encodeQuery(queryParams, config)
 
-    // 2) body：按 bodyType 编码；multipart 不写 Content-Type（保留 boundary）
-    const body = encodeBody(options.body, options.bodyType ?? config.body.type)
+    // 2) body：显式 body 优先；body 放置时默认扁平结果整体进 body，自定义 compile 用其 body
+    const resolvedBody =
+      options.body !== undefined
+        ? options.body
+        : queryInBody
+          ? customCompile
+            ? compiled?.body
+            : compiledParams
+          : compiled?.body
+    const body = encodeBody(resolvedBody, options.bodyType ?? config.body.type)
     const headers: Record<string, string> = { ...(options.headers ?? {}) }
     if (body.contentType && !headers['Content-Type']) headers['Content-Type'] = body.contentType
     if (options.idempotencyKey) headers['Idempotency-Key'] = options.idempotencyKey

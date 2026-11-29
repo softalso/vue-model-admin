@@ -24,6 +24,8 @@ export const defaultConfig: ApiConfig = {
     sort: 'sortTag',
     range: 'repeat',
     compare: 'suffix',
+    /** 默认扁平过滤：与 mock / 多数 REST 后端一致 */
+    filters: 'flat',
     keyword: 'keyword',
     boolean: 'true-false',
     date: 'YYYY-MM-DD',

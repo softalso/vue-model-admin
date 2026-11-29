@@ -43,6 +43,16 @@ export type ListQuery = {
 /** 协议编译产物：扁平键值对，编码交给 encodeQuery */
 export type QueryParams = Record<string, unknown>
 
+/**
+ * 查询编译的最终产物：URL 参数 + 可选请求体。
+ * - 未配置 compile 时只有 params（无 body），由请求的 queryPlacement 决定整体放 URL 还是 body；
+ * - 配置了 compile 时，params 始终是 URL 参数、body 始终是请求体，两者互不覆盖。
+ */
+export interface CompiledQuery {
+  params: QueryParams
+  body?: unknown
+}
+
 /** 多值序列化策略：repeat = tags=a&tags=b；comma = tags=a,b；bracket = tags[]=a&tags[]=b */
 export type ArrayFormat = 'repeat' | 'comma' | 'bracket'
 
@@ -74,6 +84,26 @@ export type QueryConfig = {
   datetime: string
   /** 批量删除 id 列表格式；mock 用 comma，Spring 等可用 repeat */
   idsFormat: 'comma' | 'repeat'
+  /**
+   * 过滤条件的最终形态。
+   * - 'flat'（默认）：{ [field]: value }，condition 语义交由后端按字段类型推断；
+   * - 函数：自定义结构（如条件数组 [{ name, condition, valueList }]、嵌套对象等），
+   *   返回值会与分页 / 排序参数平铺合并。
+   * 仅想改「条件结构」时用这里；整个请求体都要自定义时用 compile。
+   */
+  filters: 'flat' | ((filters: Filter[], config: ApiConfig) => QueryParams)
+  /**
+   * 总逃生口：彻底接管 ListQuery → 最终请求。
+   *
+   * ⚠️ 一旦提供此函数，filters / pagination / sort / keyword 细粒度编译全部失效，
+   * 你必须自己处理这四样，漏一个就废一个功能：
+   *   - keyword → 全文搜索框（漏了搜索无反应）
+   *   - page    → 分页（漏了永远第 1 页 / 固定条数）
+   *   - sort    → 列排序（漏了点列头无效）
+   *   - filters → 筛选条件（漏了筛选全失效）
+   * 若只是想改「条件结构」，优先用上面的 filters 钩子，别用这个。
+   */
+  compile?: (query: ListQuery, config: ApiConfig) => CompiledQuery
 }
 
 export type BodyType = 'json' | 'form' | 'multipart'
@@ -130,6 +160,14 @@ export interface RequestOptions {
   url: string
   /** 规范化查询（自动编译分页/排序/过滤） */
   query?: ListQuery
+  /**
+   * 查询编译结果的放置位置（仅在提供 query 时生效）：
+   * - 'query'（默认）：编译出的 params 编码进 URL；
+   * - 'body'：未配置 query.compile 时整份扁平结果作为请求体；
+   *   配置了 query.compile 时 params 仍进 URL、body 进请求体。
+   * GET/HEAD 与 body 同时出现会被视为配置错误（请求前抛 ApiError）。
+   */
+  queryPlacement?: 'query' | 'body'
   /** 已编译的扁平参数（与 query 合并，query 优先） */
   params?: QueryParams
   body?: unknown

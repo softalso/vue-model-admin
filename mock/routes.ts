@@ -6,6 +6,10 @@
  *   → { code, rows, total }（过滤支持：单值精确 / tag 数组任意命中 / 日期或数字范围 /
  *     field__ne|gt|gte|lt|lte 比较）
  * - POST   /api/users      body=业务字段（不含 id）→ { code, data: 新行 }
+ * - POST   /api/users/search  body={ conditions?: [...], pageIndex, pageSize, sortTag, sortDir }
+ *   → { code, rows, total }（集合级查询语义；查询与新增分属不同 URL）
+ *   条件格式：{ name, condition: 'eq'|'like'|'in'|'between'|'ne'|'gt'|'gte'|'lt'|'lte',
+ *              value | valueList }
  * - PUT    /api/users/:id  body=部分字段 → { code, data: 合并后行 }
  * - DELETE /api/users/:id  → { code }
  * - DELETE /api/users?ids=1,2,3 → { code, deleted }
@@ -56,6 +60,8 @@ const SEARCHABLE: Record<keyof typeof TABLES, readonly string[]> = {
   users: [
     'username',
     'name',
+    'email',
+    'phone',
     'gender',
     'dept',
     'role',
@@ -65,6 +71,8 @@ const SEARCHABLE: Record<keyof typeof TABLES, readonly string[]> = {
     'birthDate',
     'balance',
     'score',
+    'lastLoginAt',
+    'remark',
   ],
   orders: [
     'orderNo',
@@ -74,45 +82,74 @@ const SEARCHABLE: Record<keyof typeof TABLES, readonly string[]> = {
     'priority',
     'tags',
     'paidAt',
+    'shippedAt',
     'amount',
     'payAmount',
     'discount',
     'rating',
+    'remark',
+    'createdAt',
   ],
   products: [
     'name',
     'category',
     'brand',
+    'sku',
     'status',
     'tags',
     'price',
     'cost',
     'stock',
+    'safeStock',
+    'sales',
     'rating',
     'weight',
+    'description',
     'publishedAt',
   ],
   contacts: [
     'name',
+    'gender',
     'company',
+    'title',
+    'phone',
+    'email',
+    'wechat',
     'region',
     'level',
     'status',
     'hasCooperation',
-    'lastContactAt',
     'visitCount',
+    'lastContactAt',
+    'note',
   ],
   articles: [
     'title',
     'author',
     'category',
+    'summary',
+    'content',
     'status',
     'tags',
     'viewCount',
     'likeCount',
+    'isTop',
     'publishedAt',
   ],
-  invoices: ['invoiceNo', 'type', 'company', 'buyer', 'status', 'amount', 'issueDate'],
+  invoices: [
+    'invoiceNo',
+    'type',
+    'company',
+    'buyer',
+    'taxNo',
+    'amount',
+    'taxRate',
+    'taxAmount',
+    'status',
+    'issueDate',
+    'operator',
+    'remark',
+  ],
   tasks: [
     'title',
     'owner',
@@ -125,7 +162,7 @@ const SEARCHABLE: Record<keyof typeof TABLES, readonly string[]> = {
     'startDate',
     'dueDate',
   ],
-  logs: ['operator', 'action', 'module', 'success', 'targetId', 'occurredAt'],
+  logs: ['operator', 'action', 'module', 'targetId', 'ip', 'success', 'durationMs', 'occurredAt'],
 }
 
 /** 只读表：logs 仅查询/详情，不提供增删改与排序持久化 */
@@ -192,8 +229,8 @@ async function handleDownload(res: ServerResponse, name: string): Promise<void> 
   res.end(data)
 }
 
-/** 读取 JSON 请求体（POST/PUT 用），无 body 视为空对象 */
-function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+/** 读取 JSON 请求体（POST/PUT 用），空 body 视为空对象，数组/原始值原样返回 */
+function readBody(req: IncomingMessage): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = []
     req.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -201,14 +238,21 @@ function readBody(req: IncomingMessage): Promise<Record<string, unknown>> {
       const raw = Buffer.concat(chunks).toString('utf8').trim()
       if (!raw) return resolve({})
       try {
-        const parsed: unknown = JSON.parse(raw)
-        resolve(parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {})
+        resolve(JSON.parse(raw) as unknown)
       } catch {
         reject(new HttpError(400, '请求体不是合法 JSON'))
       }
     })
     req.on('error', reject)
   })
+}
+
+/** 业务载荷判定：必须是普通 JSON 对象（数组 / null / 原始值一律 400） */
+function asPayload(body: unknown): Record<string, unknown> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    throw new HttpError(400, '请求体必须是 JSON 对象')
+  }
+  return body as Record<string, unknown>
 }
 
 /** 把一次处理包在错误翻译中：业务错误转对应 status 响应，未知错误上抛给插件 500/next */
@@ -245,18 +289,51 @@ function matchesField(row: Row, field: string, candidates: string[]): boolean {
   if (Array.isArray(actual)) {
     return clean.some((v) => actual.some((item) => String(item) === v))
   }
-  if (clean.length === 2) {
-    const [start, end] = clean
-    if (typeof actual === 'number') {
-      const [s, e] = [Number(start), Number(end)]
-      if (Number.isFinite(s) && Number.isFinite(e)) return actual >= s && actual <= e
-    } else {
-      const str = String(actual)
-      // ISO 日期/日期时间（YYYY-MM-DD[ HH:mm:ss]）：字符串字典序即时间序，可直接比较
-      if (str >= start && str <= end) return true
-    }
-  }
+  // 两值语义：范围（数字按数值，日期/日期时间按时间戳，其余字典序）
+  if (clean.length === 2 && matchRange(actual, clean[0], clean[1])) return true
   return String(actual) === clean[0]
+}
+
+/** 单值等值：布尔按 true/false 字面量，数组字段任意命中，其余字符串相等 */
+function matchValue(actual: unknown, candidate: string): boolean {
+  if (typeof actual === 'boolean') return (candidate === 'true') === actual
+  if (Array.isArray(actual)) return actual.some((item) => String(item) === candidate)
+  return String(actual) === candidate
+}
+
+/**
+ * 解析 YYYY-MM-DD[ HH:mm[:ss]] 为时间戳。
+ * 纯日期按当天 00:00:00 或 23:59:59.999（endOfDay）补齐，避免
+ * '2025-01-01' 与 '2025-01-01 00:00:00' 直接字典序比较时的边界误判。
+ */
+function timeOf(raw: string, endOfDay: boolean): number | null {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:[ T](\d{2}):(\d{2})(?::(\d{2}))?)?$/.exec(raw.trim())
+  if (!match) return null
+  const [, y, mo, d, hh, mm, ss] = match
+  const hasTime = hh !== undefined
+  return new Date(
+    Number(y),
+    Number(mo) - 1,
+    Number(d),
+    hasTime ? Number(hh) : endOfDay ? 23 : 0,
+    hasTime ? Number(mm) : endOfDay ? 59 : 0,
+    hasTime ? Number(ss ?? 0) : endOfDay ? 59 : 0,
+    !hasTime && endOfDay ? 999 : 0,
+  ).getTime()
+}
+
+/** 区间匹配：数字按数值；日期/日期时间按时间戳；其余按字符串字典序 */
+function matchRange(actual: unknown, start: string, end: string): boolean {
+  if (typeof actual === 'number') {
+    const [s, e] = [Number(start), Number(end)]
+    return Number.isFinite(s) && Number.isFinite(e) && actual >= s && actual <= e
+  }
+  const value = String(actual)
+  const from = timeOf(start, false)
+  const to = timeOf(end, true)
+  const at = timeOf(value, false)
+  if (from !== null && to !== null && at !== null) return at >= from && at <= to
+  return value >= start && value <= end
 }
 
 /** 比较操作符参数：field__gte=10（与前端 compare: 'suffix' 对齐） */
@@ -282,10 +359,58 @@ function matchesCompare(actual: unknown, op: string, raw: string): boolean {
   return true
 }
 
+/** 条件数组支持的操作符（未知操作符直接 400，避免静默返回全表） */
+const CONDITION_OPS = new Set(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'like', 'between'])
+
+/** 条件数组里的单个操作符求值：op 显式声明，不再靠候选值数量猜语义 */
+function matchCondition(actual: unknown, op: string, values: string[]): boolean {
+  switch (op) {
+    case 'eq':
+    case 'in':
+      return values.some((value) => matchValue(actual, value))
+    case 'ne':
+      return values.every((value) => !matchValue(actual, value))
+    case 'like':
+      return values.some((value) =>
+        String(actual ?? '')
+          .toLowerCase()
+          .includes(value.toLowerCase()),
+      )
+    case 'between':
+      return values.length === 2
+        ? matchRange(actual, values[0], values[1])
+        : values.some((value) => matchValue(actual, value))
+    case 'gt':
+    case 'gte':
+    case 'lt':
+    case 'lte':
+      return values.every((value) => matchesCompare(actual, op, value))
+    default:
+      return true
+  }
+}
+
+/** 统一过滤项：GET 的普通键不带 op，`field__op` 与条件数组都带 op */
+interface FilterEntry {
+  field: string
+  op?: string
+  values: string[]
+}
+
+/** 按过滤项逐行求值：op 走条件语义，无 op 保留 GET 的原始匹配语义 */
+function applyEntries(rows: Row[], entries: FilterEntry[]): Row[] {
+  return rows.filter((row) =>
+    entries.every(({ field, op, values }) => {
+      const actual = (row as Record<string, unknown>)[field]
+      return op ? matchCondition(actual, op, values) : matchesField(row, field, values)
+    }),
+  )
+}
+
 /** 白名单过滤：普通键走 matchesField，`field__op` 键走比较，全部满足才算命中 */
 function applyFilters(rows: Row[], params: URLSearchParams, fields: readonly string[]): Row[] {
   const allowed = new Set(fields)
-  const entries: Array<{ field: string; op?: string; values: string[] }> = []
+  const entries: FilterEntry[] = []
 
   for (const key of new Set(params.keys())) {
     const compare = COMPARE_PARAM.exec(key)
@@ -304,21 +429,49 @@ function applyFilters(rows: Row[], params: URLSearchParams, fields: readonly str
     }
   }
 
-  return rows.filter((row) =>
-    entries.every(({ field, op, values }) => {
-      const actual = (row as Record<string, unknown>)[field]
-      return op
-        ? values.every((value) => matchesCompare(actual, op, value))
-        : matchesField(row, field, values)
-    }),
-  )
+  return applyEntries(rows, entries)
 }
 
-/** 服务端排序：支持 sortTag（字段名）+ sortDir（asc/desc）；按数字或字符串比较 */
-function applySort(rows: Row[], params: URLSearchParams): Row[] {
-  const field = params.get('sortTag')
+/**
+ * 条件数组 → 过滤项：
+ * - 只认白名单字段（未知字段忽略，与 GET 行为一致）；
+ * - condition 缺省按 eq；未知操作符抛 400，避免拼错后静默返回全表；
+ * - in 取 valueList，between 取 value（二元数组），其余取 value。
+ */
+function entriesFromConditions(conditions: unknown[], fields: readonly string[]): FilterEntry[] {
+  const allowed = new Set(fields)
+  const entries: FilterEntry[] = []
+
+  for (const raw of conditions) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) continue
+    const item = raw as Record<string, unknown>
+    const field = typeof item.name === 'string' ? item.name : ''
+    if (!field || !allowed.has(field)) continue
+
+    const op = typeof item.condition === 'string' ? item.condition : 'eq'
+    if (!CONDITION_OPS.has(op)) throw new HttpError(400, `不支持的条件操作符：${op}`)
+
+    const candidates = Array.isArray(item.valueList)
+      ? item.valueList
+      : Array.isArray(item.value)
+        ? item.value
+        : item.value === undefined || item.value === null
+          ? []
+          : [item.value]
+    const values = candidates
+      .filter((value) => value !== undefined && value !== null && value !== '')
+      .map(String)
+    if (values.length === 0) continue
+    entries.push({ field, op, values })
+  }
+
+  return entries
+}
+
+/** 服务端排序：按数字或字符串比较；field 缺省表示不排序 */
+function sortRows(rows: Row[], field: string | undefined, direction: 'asc' | 'desc'): Row[] {
   if (!field) return rows
-  const dir = (params.get('sortDir') ?? 'asc').toLowerCase() === 'desc' ? -1 : 1
+  const dir = direction === 'desc' ? -1 : 1
   return [...rows].sort((a, b) => {
     const x = (a as Record<string, unknown>)[field]
     const y = (b as Record<string, unknown>)[field]
@@ -330,6 +483,13 @@ function applySort(rows: Row[], params: URLSearchParams): Row[] {
         : String(x).localeCompare(String(y))
     return diff * dir
   })
+}
+
+/** GET 排序：sortTag（字段名）+ sortDir（asc/desc） */
+function applySort(rows: Row[], params: URLSearchParams): Row[] {
+  const field = params.get('sortTag') ?? undefined
+  const direction = (params.get('sortDir') ?? 'asc').toLowerCase() === 'desc' ? 'desc' : 'asc'
+  return sortRows(rows, field, direction)
 }
 
 /** GET 列表：平铺分页参数 pageIndex/pageSize（默认 1/20，上限 200 防误传拉满全表） */
@@ -354,14 +514,73 @@ async function handleList(
   })
 }
 
+/** POST /search 的解析结果 */
+interface BodySearch {
+  conditions: unknown[]
+  pageIndex: number
+  pageSize: number
+  sortTag?: string
+  sortDir?: 'asc' | 'desc'
+}
+
+/**
+ * 解析 POST /search 请求体：
+ * - conditions 可选（缺省表示全量），出现时必须是数组；
+ * - 分页/排序沿用平铺词汇，兼容 page: { pageIndex, pageSize } 嵌套写法。
+ */
+function parseBodySearch(body: Record<string, unknown>): BodySearch {
+  if (body.conditions !== undefined && !Array.isArray(body.conditions)) {
+    throw new HttpError(400, 'conditions 必须是数组')
+  }
+  const page =
+    body.page && typeof body.page === 'object' && !Array.isArray(body.page)
+      ? (body.page as Record<string, unknown>)
+      : {}
+  const pageIndex = Number(body.pageIndex ?? page.pageIndex)
+  const pageSize = Number(body.pageSize ?? page.pageSize)
+  const sortDir =
+    body.sortDir === 'desc' || body.sortDir === 'asc' ? (body.sortDir as 'asc' | 'desc') : undefined
+
+  return {
+    conditions: (body.conditions as unknown[] | undefined) ?? [],
+    pageIndex: Number.isFinite(pageIndex) ? pageIndex : 1,
+    pageSize: Number.isFinite(pageSize) ? pageSize : 20,
+    sortTag: typeof body.sortTag === 'string' ? body.sortTag : undefined,
+    sortDir,
+  }
+}
+
+/** POST /search：条件数组过滤 + 排序 + 分页（与 GET 共用白名单与匹配语义） */
+async function handleBodySearch(
+  res: ServerResponse,
+  table: JsonDb<Row>,
+  searchable: readonly string[],
+  query: BodySearch,
+): Promise<void> {
+  const entries = entriesFromConditions(query.conditions, searchable)
+  const pageIndex = Math.max(1, Math.floor(query.pageIndex))
+  const pageSize = Math.min(Math.max(1, Math.floor(query.pageSize)), 200)
+  const filtered = sortRows(
+    applyEntries(await table.list(), entries),
+    query.sortTag,
+    query.sortDir ?? 'asc',
+  )
+  const start = (pageIndex - 1) * pageSize
+  send(res, 200, {
+    code: 0,
+    message: 'ok',
+    rows: filtered.slice(start, start + pageSize),
+    total: filtered.length,
+  })
+}
+
 /** POST 新增：服务端默认值 + body 业务字段 + 分配自增 id；只读表 405 */
 async function handleCreate(
-  req: IncomingMessage,
   res: ServerResponse,
   table: JsonDb<Row>,
   defaults: Partial<Row> & Record<string, unknown>,
+  payload: Record<string, unknown>,
 ): Promise<void> {
-  const payload = await readBody(req)
   const row = await table.create({ ...defaults, ...payload })
   send(res, 201, { code: 0, message: 'ok', data: row })
 }
@@ -373,7 +592,7 @@ async function handleUpdate(
   table: JsonDb<Row>,
   id: number,
 ): Promise<void> {
-  const patch = await readBody(req)
+  const patch = asPayload(await readBody(req))
   const row = await table.update(id, patch)
   send(res, 200, { code: 0, message: 'ok', data: row })
 }
@@ -398,11 +617,6 @@ async function handleBatchRemove(
   if (ids.length === 0) throw new HttpError(400, '缺少有效的 ids 参数')
   const deleted = await table.removeMany(ids)
   send(res, 200, { code: 0, message: 'ok', data: { deleted } })
-}
-
-/** 只读表拦截：写操作一律 405（logs 提供查询已够），读操作放行 */
-function isReadonlyForbidden(method: string, readonlyTable: boolean): boolean {
-  return readonlyTable && method !== 'GET'
 }
 
 /** 简单延迟：只有 options 接口用它模拟网络往返，让前端下拉 loading 可见 */
@@ -526,25 +740,38 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
   const method = (req.method ?? 'GET').toUpperCase()
   const sub = segments[2]
 
-  if (isReadonlyForbidden(method, readonly)) {
-    send(res, 405, { code: 405, message: `${method} 不允许（只读表）` })
-    return true
-  }
-
   await run(res, async () => {
     if (sub == null) {
       // 集合级：list / create / batchDelete
       if (method === 'GET') return handleList(req, res, table, searchable)
-      if (method === 'POST') return handleCreate(req, res, table, SERVER_DEFAULTS[key])
-      if (method === 'DELETE') return handleBatchRemove(req, res, table)
+      if (method === 'POST') {
+        if (readonly) throw new HttpError(405, `${method} 不允许（只读表）`)
+        return handleCreate(res, table, SERVER_DEFAULTS[key], asPayload(await readBody(req)))
+      }
+      if (method === 'DELETE') {
+        if (readonly) throw new HttpError(405, `${method} 不允许（只读表）`)
+        return handleBatchRemove(req, res, table)
+      }
       throw new HttpError(405, `不支持的方法：${method}`)
+    }
+    // 集合查询专用路径：/api/<table>/search（查询与新增分属不同 URL，只读表同样允许）
+    if (segments.length === 3 && sub === 'search') {
+      if (method !== 'POST') throw new HttpError(405, `不支持的方法：${method}`)
+      const payload = asPayload(await readBody(req))
+      return handleBodySearch(res, table, searchable, parseBodySearch(payload))
     }
     if (!/^\d+$/.test(sub)) {
       throw new HttpError(404, `未知子路径：${sub}`)
     }
     const id = Number(sub)
-    if (method === 'PUT') return handleUpdate(req, res, table, id)
-    if (method === 'DELETE') return handleRemove(res, table, id)
+    if (method === 'PUT') {
+      if (readonly) throw new HttpError(405, `${method} 不允许（只读表）`)
+      return handleUpdate(req, res, table, id)
+    }
+    if (method === 'DELETE') {
+      if (readonly) throw new HttpError(405, `${method} 不允许（只读表）`)
+      return handleRemove(res, table, id)
+    }
     throw new HttpError(405, `不支持的方法：${method}`)
   })
 

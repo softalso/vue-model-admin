@@ -5,10 +5,10 @@
  * 入参已升级为规范查询 ListQuery（submit 时由 normalizeSearch 产出），
  * 分页/排序/过滤的后端方言由 apiConfig 统一编译，模型页与页面零改动。
  */
-import { apiConfig } from './config'
-import type { ListQuery, PageResult } from './core/types'
+import { apiConfig, resolveConfig } from './config'
+import type { ApiConfigOverride, ListQuery, PageResult } from './core/types'
 import { httpClient } from './http'
-import { createTableApi } from './table'
+import { createTableApi, type TableRequestSpec } from './table'
 
 /** 模型 CRUD 操作集（签名与旧版保持一致，仅 list 入参改为规范查询） */
 export interface ModelApi<Row extends { id: number }> {
@@ -24,7 +24,18 @@ export interface ModelApi<Row extends { id: number }> {
   batchRemove: (ids: number[]) => Promise<number>
 }
 
-/** 生成一个模型的 CRUD api（path 即后端表路径，如 '/users'） */
-export function createModelApi<Row extends { id: number }>(path: string): ModelApi<Row> {
-  return createTableApi<Row>(httpClient, path, apiConfig)
+/**
+ * 生成一个模型的 CRUD api（path 即后端表路径，如 '/users'）。
+ *
+ * @param spec           传输形态：默认 GET + query；POST 查询需显式给出
+ *                       { method: 'POST', listPath: '/orders/search', placement: 'body' }
+ * @param configOverride 单模型配置覆盖（如自定义 query.filters / compile），不影响其他模块
+ */
+export function createModelApi<Row extends { id: number }>(
+  path: string,
+  spec?: TableRequestSpec,
+  configOverride?: ApiConfigOverride,
+): ModelApi<Row> {
+  const config = configOverride ? resolveConfig(apiConfig, configOverride) : apiConfig
+  return createTableApi<Row>(httpClient, path, config, spec)
 }

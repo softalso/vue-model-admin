@@ -2,6 +2,7 @@
  * 订单模型：覆盖 金额/百分比/多状态枚举/布尔/日期时间/嵌套对象/嵌套数组/标签/长文本。
  */
 import { createModelApi } from '@/api/model'
+import { conditionListConfig } from '@/api/presets/conditionList'
 import { boolField, idField, remarkField, tagField, textField } from '@/models/common'
 import type { FormLayout, ModelDef, RowFromFields } from '@/models/types'
 
@@ -254,4 +255,18 @@ export const ordersModel = {
 //   ],
 // }
 
-export const ordersApi = createModelApi<OrderRow>('/orders')
+/**
+ * 订单 API：POST /orders/search + 自定义条件数组（查询协议示例）。
+ *
+ * 与默认 GET 平铺参数的区别：
+ * - 列表查询改为 POST /orders/search，查询参数整体放进 body；
+ * - 新增 / 更新 / 删除仍走 /orders，保持 RESTful；
+ * - 过滤条件编译为 conditions: [{ name, condition, value | valueList }]；
+ * - 分页 / 排序仍沿用默认词汇（pageIndex/pageSize、sortTag/sortDir），与 conditions 平铺。
+ * 想恢复默认 GET 扁平查询，把第二个、第三个参数删掉即可。
+ */
+export const ordersApi = createModelApi<OrderRow>(
+  '/orders',
+  { method: 'POST', listPath: '/orders/search', placement: 'body' },
+  conditionListConfig,
+)
