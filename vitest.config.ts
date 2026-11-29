@@ -1,0 +1,47 @@
+/**
+ * Vitest 配置：复用 vite.config.ts 的插件与别名，避免维护第二套构建链。
+ *
+ * - 默认 environment 为 node（纯逻辑 / 契约用例最快）；
+ * - 需要 DOM 的用例在文件头加 `// @vitest-environment jsdom`；
+ * - 刻意不挂 mockServerPlugin / stripSourcemapForEdge / tailwindcss：
+ *   前两者是 dev server 专用，tailwind 对断言无意义。
+ * - dts 关闭：跑测试不重写 types/*.d.ts，避免脏 diff。
+ */
+import { AntdvNextResolver } from '@antdv-next/auto-import-resolver'
+import vue from '@vitejs/plugin-vue'
+import { fileURLToPath, URL } from 'node:url'
+import AutoImport from 'unplugin-auto-import/vite'
+import Components from 'unplugin-vue-components/vite'
+import { defineConfig } from 'vitest/config'
+
+export default defineConfig({
+  plugins: [
+    AutoImport({
+      imports: ['vue', 'vue-router', '@vueuse/core', 'vue-i18n', 'pinia'],
+      dts: false,
+    }),
+    Components({
+      dts: false,
+      resolvers: [AntdvNextResolver()],
+    }),
+    vue(),
+  ],
+  resolve: {
+    alias: {
+      // 与 vite.config.ts 保持同序：更长的 '@/c' 必须在 '@' 之前
+      '@/c': fileURLToPath(new URL('./src/components', import.meta.url)),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  test: {
+    environment: 'node',
+    globals: false,
+    setupFiles: ['./tests/setup.ts'],
+    include: ['tests/**/*.spec.ts'],
+    coverage: {
+      provider: 'v8',
+      include: ['src/api/**/*.ts', 'src/composables/**/*.ts', 'src/models/**/*.ts'],
+      exclude: ['src/**/*.d.ts'],
+    },
+  },
+})

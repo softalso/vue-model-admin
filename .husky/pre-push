@@ -1,0 +1,4 @@
+# push 前跑完整类型检查与全部单测：CI 未接入前，这是最后一道闸门。
+# husky 以 `sh -e` 执行本文件，任一命令失败即中止 push。
+pnpm run type-check
+pnpm run test:run
