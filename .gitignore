@@ -1,5 +1,7 @@
 # Logs
-logs
+# 只忽略仓库根目录的 logs 目录：写成裸 `logs` 会匹配任意层级同名目录，
+# 从而把 src/modules/logs/ 这类源码目录一并排除在版本库之外（Linux CI 上会报模块找不到）。
+/logs
 *.log
 npm-debug.log*
 yarn-debug.log*
