@@ -69,7 +69,7 @@ export const messages = {
       '采用 Conventional Commits：type(scope): subject。commit-msg 由 commitlint 校验，pre-commit 由 lint-staged 执行 ESLint 与 Prettier。',
   },
   app: {
-    name: 'vue3-ts-starter',
+    name: 'vue-model-admin',
     tagline: '管理后台',
   },
   common: {

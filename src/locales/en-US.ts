@@ -72,7 +72,7 @@ export const messages: MessageSchema = {
       'Conventional Commits: type(scope): subject. commit-msg is validated by commitlint; pre-commit runs ESLint and Prettier via lint-staged.',
   },
   app: {
-    name: 'vue3-ts-starter',
+    name: 'vue-model-admin',
     tagline: 'Admin Console',
   },
   common: {

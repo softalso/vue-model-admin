@@ -1,4 +1,4 @@
-# vue3-ts-starter
+# vue-model-admin
 
 开箱即用的 **Vue 3 + TypeScript + Vite** 中后台工程模板：预置完整工程化与代码质量工具链，并内置一套可演进的 CRUD 体系——底层是 **通用模板层**（ProCrudPage / ProSearch / ProTable / useCrudTable），上面是 **模型引擎层**（ModelCrudPage + 字段字典），一张表的字段定义即可自动生成「查询区 + 表格 + 新增/编辑表单 + 详情弹窗」。
 
