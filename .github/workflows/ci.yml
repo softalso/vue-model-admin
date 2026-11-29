@@ -1,0 +1,55 @@
+# CI 门禁：任意分支 push 与 PR 时跑全量检查，任一环节失败即判定失败。
+#
+# 说明：
+# - 触发范围覆盖所有分支：功能分支直接推送也要有结果，否则检查形同虚设；
+# - pnpm 版本由 package.json 的 packageManager 字段决定，这里无需重复声明；
+# - 依赖安装使用 --frozen-lockfile，锁文件与 package.json 不一致时直接失败，
+#   避免 CI 装出一份与本地不同的依赖树；
+# - 检查顺序按耗时递增：类型 → 规范 → 单测 → 构建，最快暴露问题。
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  # 允许在 Actions 页面手动触发，便于排查或补跑
+  workflow_dispatch:
+
+# 同一分支的新提交会取消上一次仍在跑的检查。
+# PR 事件与分支 push 的 ref 不同，用 head_ref 归并到同一组，避免同一份代码跑两遍。
+concurrency:
+  group: ci-${{ github.head_ref || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: 类型 / 规范 / 单测 / 构建
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      # 必须先于 setup-node：下面的 cache: pnpm 依赖已安装的 pnpm
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 类型检查
+        run: pnpm run type-check
+
+      - name: 代码规范
+        run: pnpm run lint
+
+      - name: 单元测试
+        run: pnpm run test:run
+
+      - name: 生产构建
+        run: pnpm run build
