@@ -63,7 +63,7 @@ export interface UseModelCrudReturn {
     pageIndex: number,
     pageSize: number,
     sort?: SortInput[],
-  ) => Record<string, unknown>
+  ) => ListQuery
   request: (params: Record<string, unknown>) => Promise<PageResult<Record<string, unknown>>>
   // ---- 表单状态（ModelFormModal 消费）----
   formOpen: Ref<boolean>
