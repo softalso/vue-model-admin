@@ -10,14 +10,16 @@
  * （如品类 value='食品饮料' 与商品行的 category 等值）。
  * 动态搜索（输入关键词再拉取）目前不在 SearchField 契约内，见 pro-search/types.ts。
  */
-import instance from '@/api/http'
+import { request } from '@/api/http'
 import type { SearchOption } from '@/c/pro-search/types'
 
 async function fetchOptions(name: string): Promise<SearchOption[]> {
-  const { data } = await instance.get<{ code: number; data?: SearchOption[] }>(
-    `/products/options/${name}`,
-  )
-  return data.data ?? []
+  // 走统一传输层：业务码非 0 会抛 ApiError 并提示，空 data 回退空数组
+  const options = await request<SearchOption[] | undefined>({
+    method: 'GET',
+    url: `/products/options/${name}`,
+  })
+  return options ?? []
 }
 
 /** 品类（扁平 select，远程拉取） */
