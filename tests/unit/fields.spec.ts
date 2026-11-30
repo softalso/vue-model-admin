@@ -75,6 +75,20 @@ describe('toColumns', () => {
 
     expect(column).toMatchObject({ fixed: 'left', width: 300, ellipsis: true })
   })
+
+  it('hidden 字段仍进列定义（折叠由页面 hiddenKeys 接管），特殊 kind 宽度与对齐正确', () => {
+    const columns = toColumns([
+      field({ prop: 'score', kind: 'number', hidden: true }),
+      field({ prop: 'tags', kind: 'tag' }),
+      field({ prop: 'avatar', kind: 'avatar' }),
+      field({ prop: 'meta', kind: 'json' }),
+    ]) as Array<Record<string, unknown>>
+
+    expect(columns[0]).toMatchObject({ key: 'score', align: 'right', width: 100 })
+    expect(columns[1]).toMatchObject({ key: 'tags', align: 'left', width: 170 })
+    expect(columns[2]).toMatchObject({ key: 'avatar', align: 'left', width: 64, ellipsis: false })
+    expect(columns[3]).toMatchObject({ key: 'meta', align: 'left', width: 220, ellipsis: true })
+  })
 })
 
 describe('toSearchFields', () => {
@@ -215,5 +229,7 @@ describe('statusColor', () => {
     expect(statusColor('已取消')).toBe('red')
     expect(statusColor('unknown')).toBe('blue')
     expect(statusColor(42)).toBe('blue')
+    expect(statusColor(false)).toBe('blue')
+    expect(statusColor(0)).toBe('blue')
   })
 })

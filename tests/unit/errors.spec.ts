@@ -113,6 +113,28 @@ describe('toApiError', () => {
     expect(error).toMatchObject({ kind: 'http', status: 429, retryAfter: 2 })
   })
 
+  it('401 / 403 / 409 归一为 http，并用状态兜底文案', () => {
+    for (const status of [401, 403, 409]) {
+      const error = toApiError(axiosHttpError(status, null))
+
+      expect(error).toMatchObject({ kind: 'http', status })
+      expect(error.message).toContain(String(status))
+    }
+  })
+
+  it('429 无 Retry-After 时 retryAfter 为 undefined', () => {
+    expect(toApiError(axiosHttpError(429, null))).toMatchObject({
+      kind: 'http',
+      status: 429,
+      retryAfter: undefined,
+    })
+  })
+
+  it('null / undefined 入参与未知异常一致，归一为 unknown', () => {
+    expect(toApiError(null)).toMatchObject({ kind: 'unknown', message: 'null' })
+    expect(toApiError(undefined)).toMatchObject({ kind: 'unknown', message: 'undefined' })
+  })
+
   it('从响应头提取 traceId', () => {
     const error = toApiError(axiosHttpError(500, null, { 'x-request-id': 'trace-1' }))
 

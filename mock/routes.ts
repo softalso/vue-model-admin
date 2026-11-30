@@ -12,7 +12,7 @@
  *              value | valueList }
  * - PUT    /api/users/:id  body=部分字段 → { code, data: 合并后行 }
  * - DELETE /api/users/:id  → { code }
- * - DELETE /api/users?ids=1,2,3 → { code, deleted }
+ * - DELETE /api/users?ids=1,2,3（或 ?ids=1&ids=2）→ { code, deleted }
  *
  * 业务码约定：code=0 成功；HTTP 4xx/5xx 附带 message 供前端归一化提示。
  *
@@ -638,15 +638,21 @@ async function handleRemove(res: ServerResponse, table: JsonDb<Row>, id: number)
   send(res, 200, { code: 0, message: 'ok' })
 }
 
-/** DELETE ?ids=1,2,3 批删（空 ids 报 400） */
+/**
+ * DELETE ?ids=1,2,3 / ?ids=1&ids=2 批删（空 ids 报 400）。
+ *
+ * 两种格式都必须支持：前端 `idsFormat` 可配置为 comma 或 repeat（见 src/api/table.ts），
+ * `getAll` 拿到全部重复键后再按逗号拆分，避免 repeat 只删首个 id。
+ */
 async function handleBatchRemove(
   req: IncomingMessage,
   res: ServerResponse,
   table: JsonDb<Row>,
 ): Promise<void> {
   const params = new URL(req.url ?? '/', 'http://localhost').searchParams
-  const ids = (params.get('ids') ?? '')
-    .split(',')
+  const ids = params
+    .getAll('ids')
+    .flatMap((value) => value.split(','))
     .map((s) => Number(s))
     .filter((n) => Number.isFinite(n) && n > 0)
   if (ids.length === 0) throw new HttpError(400, '缺少有效的 ids 参数')
