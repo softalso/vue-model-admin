@@ -265,6 +265,30 @@ describe('契约错误（请求前拦截）', () => {
   })
 })
 
+describe('responseType / multipart', () => {
+  it('responseType 透传到 axios 配置', async () => {
+    const { client, seen } = makeClient({}, () => ({ data: new Blob(['x']) }))
+
+    await client.request({ url: '/x', responseType: 'blob' })
+
+    expect(seen[0].responseType).toBe('blob')
+  })
+
+  it('multipart 不覆盖调用方显式 Content-Type', async () => {
+    const { client, seen } = makeClient()
+
+    await client.request({
+      method: 'POST',
+      url: '/x',
+      body: new FormData(),
+      bodyType: 'multipart',
+      headers: { 'Content-Type': 'multipart/custom' },
+    })
+
+    expect(seen[0].headers.get('Content-Type')).toBe('multipart/custom')
+  })
+})
+
 describe('传输错误归一', () => {
   it('HTTP 错误转 ApiError（validation 不重试）', async () => {
     const { client } = makeClient({}, () => {

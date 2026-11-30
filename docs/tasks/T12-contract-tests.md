@@ -3,6 +3,7 @@
 - 阶段：2（M3）
 - 优先级：P0
 - 依赖：T04、T09
+- 状态：已完成（2026-11-30）
 - 关联决策：`toWire` 非法数字返回 `null`、空白 trim 判空
 
 ## 背景
@@ -11,26 +12,26 @@
 
 ## 范围
 
-- [ ] `tests/integration/contract/` 下按实体建文件（users / orders / files）
-- [ ] 用例清单
-  - [ ] T-01 多选标签：`tags=a&tags=b`，断言精确 id 集合
-  - [ ] T-02 日期 / 数字区间：仅返回区间内
-  - [ ] T-03 分页：`pageIndex/pageSize` 生效
-  - [ ] T-04 排序：`sortTag/sortDir` 跨页顺序正确
-  - [ ] T-07 新增：JSON + Content-Type，返回新 id
-  - [ ] T-08 编辑清空：body 含 `''`/`null`/`[]`，回读为空
-  - [ ] T-09 单删：列表刷新后不存在
-  - [ ] T-10 批量删除：`ids=1,2,3` 与 repeat 两种格式
-  - [ ] T-17 204 / 空响应：不报错，回空页
-- [ ] 编号缺口裁决：T-05、T-06、T-11 ~ T-16 补齐场景或标注「本期不做 + 原因」
-- [ ] 边界补测（并入本任务）
-  - [ ] `errors`：401/403/409/429 无 `Retry-After`、422、`null/undefined` 入参
-  - [ ] `http`：`responseType: blob`、multipart 不覆写 Content-Type、`cancelKey` 联动
-  - [ ] `normalize`：未知字段被丢弃、`undefined`、非法数字
-  - [ ] `conditionList`：`ne/gt/lt/lte`
-  - [ ] `uploadValue`：`urls-array` / `prefixed` 非空、`files` 形态
-  - [ ] `fields`：`statusColor(false)`、`toColumns` 的 hidden 与特殊 kind
-  - [ ] `notifyError`（jsdom）：同一文案 1.5s 内只提示一次，`canceled` 静默
+- [x] `tests/integration/contract/` 下按实体建文件（users / orders / files）
+- [x] 用例清单
+  - [x] T-01 多选标签：`tags=a&tags=b`，断言精确 id 集合
+  - [x] T-02 日期 / 数字区间：仅返回区间内
+  - [x] T-03 分页：`pageIndex/pageSize` 生效
+  - [x] T-04 排序：`sortTag/sortDir` 跨页顺序正确
+  - [x] T-07 新增：JSON + Content-Type，返回新 id
+  - [x] T-08 编辑清空：body 含 `''`/`null`/`[]`，回读为空
+  - [x] T-09 单删：列表刷新后不存在
+  - [x] T-10 批量删除：`ids=1,2,3` 与 repeat 两种格式
+  - [x] T-17 204 / 空响应：不报错，回空页
+- [x] 编号缺口裁决：T-05、T-06、T-11 ~ T-16 补齐场景或标注「本期不做 + 原因」
+- [x] 边界补测（并入本任务）
+  - [x] `errors`：401/403/409/429 无 `Retry-After`、422、`null/undefined` 入参
+  - [x] `http`：`responseType: blob`、multipart 不覆写 Content-Type、`cancelKey` 联动
+  - [x] `normalize`：未知字段被丢弃、`undefined`、非法数字
+  - [x] `conditionList`：`ne/gt/lt/lte`
+  - [x] `uploadValue`：`urls-array` / `prefixed` 非空、`files` 形态
+  - [x] `fields`：`statusColor(false)`、`toColumns` 的 hidden 与特殊 kind
+  - [x] `notifyError`（jsdom）：同一文案 1.5s 内只提示一次，`canceled` 静默
 
 ## 交付标准
 
@@ -44,6 +45,13 @@
 ```bash
 $env:MOCK_DELAY="0"; pnpm exec vitest run tests/integration/contract
 ```
+
+## 验证记录（2026-11-30）
+
+- 契约用例 21 条（users.query 7 / users.crud 5 / orders.search 6 / files.upload 3），连续两次全绿。
+- `git status --short mock/` 仅 `M mock/routes.ts`（批删同时支持 comma 与 repeat 两种 ids 格式），`mock/data` 零改动。
+- 边界补测并入单元层：errors / http / normalize / conditionList / uploadValue / fields / notifyError 共 98 条通过。
+- 全量 `pnpm test:run`：256 passed / 1 skipped；`pnpm type-check`、eslint、prettier、`pnpm test:hygiene` 均通过。
 
 ## 文档同步
 

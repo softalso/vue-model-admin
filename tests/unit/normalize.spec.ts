@@ -65,6 +65,18 @@ describe('normalizeSearch', () => {
     expect(filters).toEqual([])
   })
 
+  it('未知字段被丢弃，只保留 schema 声明字段', () => {
+    const { filters } = normalizeSearch({ unknown: 'x', name: 'tom' }, fields)
+
+    expect(filters).toEqual([{ field: 'name', op: 'like', value: 'tom' }])
+  })
+
+  it('undefined 与纯空白数组不产生过滤条件', () => {
+    const { filters } = normalizeSearch({ name: undefined, status: ['', '   '] }, fields)
+
+    expect(filters).toEqual([])
+  })
+
   it('searchOptions.op 显式声明优先于 kind 推断', () => {
     const overridden = [field({ prop: 'age', kind: 'number', searchOptions: { op: 'gte' } })]
     const { filters } = normalizeSearch({ age: 18 }, overridden)
