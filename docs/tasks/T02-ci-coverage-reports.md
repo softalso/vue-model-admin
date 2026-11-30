@@ -50,3 +50,40 @@ CI 已有 `type-check → lint → test:run → build`，但从不执行覆盖�
 - artifact：`coverage`（`coverage/`）与 `junit`（`reports/junit.xml`），保留 14 天；`if: always()` 确保失败时也能归档。
 - 本地验证：JUnit 输出 `tests="209" failures="0" errors="0"`；把语句阈值临时提高到 36.02 时命令退出 1，但 JUnit 仍为 `failures="0"`，即按设计只告警不阻断。
 - pnpm 缓存与 `--frozen-lockfile` 安装步骤未改动；`--outputFile` 使用相对路径 `reports/junit.xml`，不涉及 Windows/Linux 路径差异。
+
+## 线上验证（2026-11-30，GitHub Actions）
+
+在临时分支 `test/ci-gate-check` 上构造两类失败，验证后本地分支已删除（不合入）；远程同名分支待删除。
+
+### 首次运行暴露的问题
+
+`pnpm run test:coverage -- --reporter=default --reporter=junit --outputFile=reports/junit.xml` 在 CI 上只产出 `coverage/`，`reports/junit.xml` 缺失。已改为：
+
+- 直接 `pnpm exec vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml`，绕开 `pnpm run --` 透传差异，并用点号写法明确归属 junit reporter；
+- junit artifact 的 `path` 改为整目录 `reports/`；
+- 新增「报告产物自检」步骤，打印 `pwd` 与 `ls -la reports`，缺失时输出 `::warning::`。
+
+### 场景 1：覆盖率跌破阈值（warn-only，交付标准 2）
+
+临时把 `statements` 阈值从 33.02 提到 36.02（实测 35.02）。
+
+| 观察点               | 结果                                                                                    |
+| -------------------- | --------------------------------------------------------------------------------------- |
+| 单元测试与覆盖率步骤 | 失败：`ERROR: Coverage for statements (35.02%) does not meet global threshold (36.02%)` |
+| 用例失败阻断步骤     | 通过，打印「仅覆盖率阈值未达标：warn-only 放行」                                        |
+| job 整体结论         | **success**（warn-only 生效）                                                           |
+| artifact             | `coverage` / `junit` 均可下载（交付标准 1）                                             |
+
+### 场景 2：真实用例失败（阻断验证）
+
+还原阈值，临时把 `expect(isBlank('')).toBe(true)` 改为 `toBe(false)`。
+
+| 观察点            | 结果                                                          |
+| ----------------- | ------------------------------------------------------------- |
+| 用例失败阻断步骤  | 失败：`存在失败用例，阻断合并`，job 结论 **failure**          |
+| coverage artifact | 缺失：`No files were found with the provided path: coverage/` |
+| junit artifact    | 正常归档                                                      |
+
+> coverage 缺失属预期：Vitest 的 `coverage.reportOnFailure` 默认 `false`，用例失败时不生成覆盖率报告。若需失败时也归档覆盖率（便于回溯阈值波动），可显式开启该项，属后续可选增强，不影响本任务交付。
+
+结论：warn-only 与「真实用例失败仍阻断」两条路径均按设计工作；artifact 归档在成功与失败场景下均验证通过。
