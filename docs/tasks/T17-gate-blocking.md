@@ -8,6 +8,8 @@
 
 阶段 0 的覆盖率步骤是 warn-only，若长期不切换，门禁形同虚设。需要在本阶段末把「通过率、核心目录覆盖率、diff 覆盖、skip 规范」变成合并硬条件，并用构造 PR 证明真的会拦截。
 
+> 阶段 0（T02）已产出 artifact：`coverage` 与 `junit`（保留 14 天）；切换 blocking 时沿用同名 artifact，便于对比历史趋势。
+
 ## 范围
 
 - [ ] `vitest.config.ts`

@@ -114,9 +114,8 @@ describe('useCrudTable 默认契约', () => {
     expect(buildParams).toHaveBeenLastCalledWith({}, 1, 20, sort)
   })
 
-  // CQ-08：当前 search 只换条件、不清勾选。用 it.fails 标记期望行为，
-  // 修复后该用例会转为失败，提示把 it.fails 改回 it。
-  it.fails('search 切换条件后应清空勾选（CQ-08 待修复）', async () => {
+  // CQ-08（search 部分）：换查询条件后上一批勾选已不属于当前视图，必须清空。
+  it('search 切换条件后清空勾选', async () => {
     const request = vi.fn(async () => ({ data: [], limit: 0 }))
     const table = useCrudTable({ request })
     table.selectedRowKeys.value = ['1']
@@ -124,6 +123,18 @@ describe('useCrudTable 默认契约', () => {
     await table.search({ name: 'x' })
 
     expect(table.selectedRowKeys.value).toEqual([])
+  })
+
+  it('search 后 hasSelection 为 false、selectionCount 为 0', async () => {
+    const request = vi.fn(async () => ({ data: [], limit: 0 }))
+    const table = useCrudTable({ request })
+    table.selectedRowKeys.value = ['1', '2']
+    expect(table.hasSelection.value).toBe(true)
+
+    await table.search({ name: 'x' })
+
+    expect(table.hasSelection.value).toBe(false)
+    expect(table.selectionCount.value).toBe(0)
   })
 })
 

@@ -3,6 +3,7 @@
 - 阶段：0（M1）
 - 优先级：P0
 - 依赖：无
+- 状态：已完成（2026-11-30）
 - 关联决策：路线图 §5.1（空白 trim 判空、`toWire` 非法数字返回 `null`）
 
 ## 背景
@@ -17,18 +18,18 @@
 
 ## 范围
 
-- [ ] `src/api/core/query.ts`
-  - [ ] `isBlank`：字符串 trim 后为空视为空；数组递归判定保持不变
-  - [ ] `encodeQuery` 内联判空改为调用 `isBlank`，避免绕过 trim
-- [ ] `src/components/pro-search/ProSearch.vue`
-  - [ ] 删除本地 `isBlank`，改为从 `@/api/core/query` 导入，消除第三份实现
-- [ ] `src/api/normalize.ts`
-  - [ ] `toWire` 数值分支：`Number.isFinite` 校验，非法返回 `null`
-  - [ ] 确认 `buildFilter` 对 `toWire` 返回 `null` 的字段不会产出 `value: null`（必要时在该层过滤）
-- [ ] 测试
-  - [ ] `tests/unit/query.spec.ts`：`'   '` 不作为查询条件；数组内空白项被跳过
-  - [ ] `tests/unit/normalize.spec.ts`：`'   '` 在 create 省略、edit 发 `''`；`'abc'` / `'1.2.3'` → `null`；`0` / `false` 仍保留
-  - [ ] 新增「非法数字搜索条件被丢弃」断言
+- [x] `src/api/core/query.ts`
+  - [x] `isBlank`：字符串 trim 后为空视为空；数组递归判定保持不变
+  - [x] `encodeQuery` 内联判空改为调用 `isBlank`，避免绕过 trim
+- [x] `src/components/pro-search/ProSearch.vue`
+  - [x] 删除本地 `isBlank`，改为从 `@/api/core/query` 导入，消除第三份实现
+- [x] `src/api/normalize.ts`
+  - [x] `toWire` 数值分支：`Number.isFinite` 校验，非法返回 `null`
+  - [x] 确认 `buildFilter` 对 `toWire` 返回 `null` 的字段不会产出 `value: null`（必要时在该层过滤）
+- [x] 测试
+  - [x] `tests/unit/query.spec.ts`：`'   '` 不作为查询条件；数组内空白项被跳过
+  - [x] `tests/unit/normalize.spec.ts`：`'   '` 在 create 省略、edit 发 `''`；`'abc'` / `'1.2.3'` → `null`；`0` / `false` 仍保留
+  - [x] 新增「非法数字搜索条件被丢弃」断言
 
 ## 交付标准
 

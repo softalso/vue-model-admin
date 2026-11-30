@@ -530,7 +530,8 @@ async function run() {
 - 只重试幂等请求（GET/HEAD/OPTIONS），或显式 `idempotent: true` 且带 `Idempotency-Key` 的写请求；
 - 重试条件：网络错误、超时、502/503/504、429；
 - 指数退避 + 抖动，最多 2 次；
-- 429 优先 `Retry-After`；
+- 429 优先 `Retry-After`，单次等待上限 30s；
+- 重试次数非法（`NaN` / `±Infinity`）按 0 处理，`baseDelay` 非法回退 300ms；
 - 取消时立即停止重试。
 
 重试放在 `request()` 包装层，不放在 axios 拦截器，避免与取消、幂等键、业务错误判断纠缠。

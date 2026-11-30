@@ -10,17 +10,29 @@ import { ApiError } from './errors'
 export interface RetryOptions {
   /** 最大重试次数（不含首次请求） */
   retries: number
-  /** 基础退避毫秒 */
+  /** 基础退避毫秒，非法值回退默认值 */
   baseDelay?: number
 }
 
 const MAX_RETRIES = 2
+const DEFAULT_BASE_DELAY = 300
+/** Retry-After 单次等待上限（秒）：后端给 3600 时不能把页面和测试挂起一小时 */
+const MAX_RETRY_AFTER_SECONDS = 30
 
-/** 归一后的次数：true → 2，false → 0，数字 → 原值（上限 MAX_RETRIES） */
+/**
+ * 归一后的次数：true → 2，false → 0，数字 → 原值（上限 MAX_RETRIES）。
+ * 非法值（NaN / ±Infinity 等）返回 0：失败快于挂起。
+ */
 export function resolveRetries(value: boolean | number | undefined): number {
   if (value === undefined || value === false) return 0
   if (value === true) return MAX_RETRIES
+  if (!Number.isFinite(value)) return 0
   return Math.max(0, Math.min(value, MAX_RETRIES))
+}
+
+/** 基础退避：非法值回退默认 300ms，避免 setTimeout(NaN) 退化为 0ms 紧循环 */
+function resolveBaseDelay(value: number | undefined): number {
+  return value !== undefined && Number.isFinite(value) && value >= 0 ? value : DEFAULT_BASE_DELAY
 }
 
 /** 是否可重试：只认瞬时故障，业务/校验/取消一律不重试 */
@@ -47,8 +59,8 @@ export async function withRetry<T>(task: () => Promise<T>, options: RetryOptions
       const retryAfter = error instanceof ApiError ? error.retryAfter : undefined
       const delay =
         retryAfter !== undefined
-          ? retryAfter * 1000
-          : (options.baseDelay ?? 300) * 2 ** attempt + Math.random() * 100
+          ? Math.min(retryAfter, MAX_RETRY_AFTER_SECONDS) * 1000
+          : resolveBaseDelay(options.baseDelay) * 2 ** attempt + Math.random() * 100
       attempt += 1
       await sleep(delay)
     }

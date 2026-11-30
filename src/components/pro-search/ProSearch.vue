@@ -42,6 +42,7 @@ import type { FormInstance } from 'antdv-next'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+import { isBlank } from '@/api/core/query'
 import { resolveControl } from '@/c/pro-controls/map'
 import type { ProSearchExpose, SearchField, SearchOption } from './types'
 
@@ -193,14 +194,6 @@ function onReset() {
 
 function pickFilled(values: Record<string, unknown>): Record<string, unknown> {
   return Object.fromEntries(Object.entries(values).filter(([, v]) => !isBlank(v)))
-}
-
-function isBlank(v: unknown): boolean {
-  if (v === undefined || v === null || v === '') return true
-  if (Array.isArray(v) && (v.length === 0 || v.every((x) => x === undefined || x === null))) {
-    return true
-  }
-  return false
 }
 
 // ---- 暴露给父组件（ProCrudPage 通常就够用） -------------------------

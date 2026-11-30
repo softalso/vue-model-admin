@@ -20,9 +20,10 @@ import type {
   SortInput,
 } from './types'
 
-/** 空值判断：与「假值」分离，0 / false / 非空数组都是有效值 */
+/** 空值判断：与「假值」分离，0 / false / 非空数组都是有效值；字符串按 trim 结果判空 */
 export function isBlank(value: unknown): boolean {
-  if (value === undefined || value === null || value === '') return true
+  if (value === undefined || value === null) return true
+  if (typeof value === 'string') return value.trim() === ''
   if (Array.isArray(value)) return value.length === 0 || value.every((item) => isBlank(item))
   return false
 }
@@ -163,7 +164,7 @@ function appendArray(search: URLSearchParams, key: string, values: unknown[], co
 export function encodeQuery(params: QueryParams, config: ApiConfig): URLSearchParams {
   const search = new URLSearchParams()
   for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '') continue
+    if (isBlank(value)) continue
     if (Array.isArray(value)) {
       appendArray(search, key, value, config)
       continue

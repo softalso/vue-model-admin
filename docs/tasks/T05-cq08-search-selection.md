@@ -3,6 +3,7 @@
 - 阶段：0（M1）
 - 优先级：P0
 - 依赖：无
+- 状态：已完成（2026-11-30）
 - 关联缺陷：CQ-08（部分）
 
 ## 背景
@@ -13,12 +14,12 @@
 
 ## 范围
 
-- [ ] `src/composables/useCrudTable.ts`
-  - [ ] `search()` 中清空 `selectedRowKeys`，与 `reset()` 的行为保持一致
-- [ ] `tests/unit/useCrudTable.spec.ts`
-  - [ ] 将 `it.fails('search 切换条件后应清空勾选（CQ-08 待修复）')` 改为 `it`
-  - [ ] 补一条：`search` 后 `hasSelection` 为 false、`selectionCount` 为 0
-- [ ] 检查 `ProCrudPage` / `ProTable` 是否存在依赖「search 后保留勾选」的逻辑
+- [x] `src/composables/useCrudTable.ts`
+  - [x] `search()` 中清空 `selectedRowKeys`，与 `reset()` 的行为保持一致
+- [x] `tests/unit/useCrudTable.spec.ts`
+  - [x] 将 `it.fails('search 切换条件后应清空勾选（CQ-08 待修复）')` 改为 `it`
+  - [x] 补一条：`search` 后 `hasSelection` 为 false、`selectionCount` 为 0
+- [x] 检查 `ProCrudPage` / `ProTable` 是否存在依赖「search 后保留勾选」的逻辑
 
 ## 交付标准
 

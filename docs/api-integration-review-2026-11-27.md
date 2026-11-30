@@ -120,6 +120,7 @@
 - 设计 §6.7：日期格式化、金额→分、大整数 ID→string、枚举→code、文件→URL。
 - 现状：`normalize.ts:81-94` 仅日期格式化 + 数字字符串转 number。
 - 方向：按字段 `kind`/元数据补齐金额分、枚举 code、ID 字符串化，或 `FieldDef` 增加显式 `toWire` 钩子。
+- 决策（2026-11-30）：非法数字（`'abc'`、`'1.2.3'` 等 `Number` 后非有限值）统一返回 `null`；查询侧由 `buildFilter` 丢弃该条件，不产出 `'null'` / `'NaN'`。千分位、全角数字不在本轮扩围。见 `src/api/normalize.ts` 与 `tests/unit/normalize.spec.ts`。
 
 ### R13 未处理的 Promise rejection（§8.3 验收项，既有模式）
 

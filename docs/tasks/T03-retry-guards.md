@@ -3,6 +3,7 @@
 - 阶段：0（M1）
 - 优先级：P0
 - 依赖：无
+- 状态：已完成（2026-11-30）
 - 关联决策：路线图 §5.2
 
 ## 背景
@@ -14,14 +15,14 @@
 
 ## 范围
 
-- [ ] `src/api/core/retry.ts`
-  - [ ] `resolveRetries`：`Number.isFinite` 校验，非法值返回 0（失败快于挂起）
-  - [ ] `RetryOptions.baseDelay`：非法值回退默认 300ms
-  - [ ] `Retry-After` 换算后设 30s 上限（常量命名说明用途）
-- [ ] `tests/unit/retry.spec.ts`
-  - [ ] `NaN / Infinity / -Infinity` → 0
-  - [ ] `Retry-After: 3600` → 断言实际等待 30s（使用 `vi.useFakeTimers`）
-  - [ ] `baseDelay: NaN` 不产生 0ms 紧循环
+- [x] `src/api/core/retry.ts`
+  - [x] `resolveRetries`：`Number.isFinite` 校验，非法值返回 0（失败快于挂起）
+  - [x] `RetryOptions.baseDelay`：非法值回退默认 300ms
+  - [x] `Retry-After` 换算后设 30s 上限（常量命名说明用途）
+- [x] `tests/unit/retry.spec.ts`
+  - [x] `NaN / Infinity / -Infinity` → 0
+  - [x] `Retry-After: 3600` → 断言实际等待 30s（使用 `vi.useFakeTimers`）
+  - [x] `baseDelay: NaN` 不产生 0ms 紧循环
 
 ## 交付标准
 

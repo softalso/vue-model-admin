@@ -42,18 +42,32 @@ export default defineConfig({
     include: ['tests/**/*.spec.ts'],
     coverage: {
       provider: 'v8',
+      // 口径覆盖全部运行时代码：业务模块与组件不再排除在外（T01）。
+      // 阈值先锁实测 G0 减 2，阶段 3 后按路线图抬升。
       include: [
         'src/api/**/*.ts',
         'src/composables/**/*.ts',
         'src/models/**/*.ts',
-        'src/components/pro-controls/uploadValue.ts',
+        'src/components/**/*.{ts,vue}',
+        'src/modules/**/*.{ts,vue}',
+        'src/stores/**/*.ts',
       ],
-      exclude: ['src/**/*.d.ts'],
+      // 纯类型 / 纯再导出文件不计入，避免恒 0% 拉低口径可信度
+      // （models/types.ts 含运行时常量，不能排除）
+      exclude: [
+        'src/api/types.ts',
+        'src/api/core/types.ts',
+        'src/components/**/types.ts',
+        'src/models/index.ts',
+        'src/**/*.d.ts',
+      ],
+      // G0（2026-11-30 实测）：语句 35.02 / 分支 42.52 / 函数 23.83 / 行 36.83。
+      // 阈值取 G0 - 2 作为回归护栏，阶段 3 后按路线图逐批抬升。
       thresholds: {
-        lines: 60,
-        statements: 60,
-        functions: 60,
-        branches: 55,
+        lines: 34.83,
+        statements: 33.02,
+        functions: 21.83,
+        branches: 40.52,
       },
     },
   },

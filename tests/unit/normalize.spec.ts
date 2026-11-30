@@ -53,6 +53,18 @@ describe('normalizeSearch', () => {
     expect(filters).toEqual([])
   })
 
+  it('纯空白字符串不作为查询条件', () => {
+    const { filters } = normalizeSearch({ name: '   ' }, fields)
+
+    expect(filters).toEqual([])
+  })
+
+  it('非法数字搜索条件被丢弃，不产出 null / NaN', () => {
+    const { filters } = normalizeSearch({ age: 'abc' }, fields)
+
+    expect(filters).toEqual([])
+  })
+
   it('searchOptions.op 显式声明优先于 kind 推断', () => {
     const overridden = [field({ prop: 'age', kind: 'number', searchOptions: { op: 'gte' } })]
     const { filters } = normalizeSearch({ age: 18 }, overridden)
@@ -115,6 +127,16 @@ describe('normalizePayload', () => {
       tags: [],
     })
   })
+
+  it('纯空白字符串：create 省略、edit 提交空串', () => {
+    expect(normalizePayload({ name: '   ' }, fields, { mode: 'create' })).toEqual({})
+    expect(normalizePayload({ name: '   ' }, fields, { mode: 'edit' })).toEqual({
+      name: '',
+      qty: null,
+      active: false,
+      tags: [],
+    })
+  })
 })
 
 describe('toWire / fromWire', () => {
@@ -160,6 +182,15 @@ describe('toWire / fromWire', () => {
 
   it('非日期字段回填原样，不做隐式转换', () => {
     expect(fromWire(field({ prop: 'qty', kind: 'number' }), '12')).toBe('12')
+  })
+
+  it('非法数字返回 null，0 / false 仍保留', () => {
+    const qty = field({ prop: 'qty', kind: 'number' })
+
+    expect(toWire(qty, 'abc')).toBeNull()
+    expect(toWire(qty, '1.2.3')).toBeNull()
+    expect(toWire(qty, 0)).toBe(0)
+    expect(toWire(field({ prop: 'active', kind: 'boolean' }), false)).toBe(false)
   })
 
   it('fromWireRecord 只转换已知字段，保留未知字段', () => {
