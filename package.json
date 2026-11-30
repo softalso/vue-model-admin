@@ -24,6 +24,11 @@
     "format:check": "prettier --check .",
     "test": "vitest",
     "test:run": "vitest run",
+    "test:unit": "vitest run --project unit",
+    "test:components": "vitest run --project components",
+    "test:integration": "vitest run --project integration",
+    "test:e2e": "vitest run --project e2e",
+    "test:hygiene": "node scripts/check-test-hygiene.mjs",
     "test:coverage": "vitest run --coverage",
     "prepare": "husky"
   },

@@ -48,6 +48,11 @@ jobs:
       - name: 代码规范
         run: pnpm run lint
 
+      # T07：拦截 it.only 与无追踪编号的 skip/fails/todo，避免用例被静默跳过。
+      # 纯 Node 脚本，毫秒级完成，放在测试前先暴露问题。
+      - name: 测试卫生检查
+        run: node scripts/check-test-hygiene.mjs
+
       # 阶段 0：覆盖率阈值不达标只告警（warn-only），由 T17 转 blocking。
       # 真实用例失败仍由下一步凭 JUnit 结果阻断，避免 warn-only 把测试失败一起放行。
       # 直接用 pnpm exec 调 vitest，且用 --outputFile.junit 点号写法：

@@ -2,7 +2,7 @@
 /**
  * 传输层基座：请求头注入、query/body 放置、解包、空响应、契约错误、错误归一。
  * 用自定义 adapter 截获真实 axios 链路（含请求拦截器），不依赖网络。
- * 需要 jsdom：locales 在模块加载时访问 localStorage/document。
+ * 需要 jsdom：鉴权用例直接读写 localStorage 的 token。
  */
 import {
   AxiosError,

@@ -1,8 +1,6 @@
-// @vitest-environment jsdom
 /**
  * api/http.ts 兼容薄封装：四个便捷函数复用同一 axios 基座。
  * 通过替换共享实例的 adapter 截获真实请求链路，不依赖网络。
- * 需要 jsdom：错误模块间接加载 locales（访问 localStorage/document）。
  */
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -48,7 +46,6 @@ function stubHttp(reply: (config: InternalAxiosRequestConfig) => Reply = () => (
 
 beforeEach(() => {
   messageError.mockClear()
-  localStorage.clear()
 })
 
 describe('fetchList', () => {

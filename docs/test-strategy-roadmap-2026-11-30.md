@@ -13,16 +13,16 @@
 
 ### 1.1 执行基线
 
-| 指标         | 实测值                                              | 备注                                                                                     |
-| ------------ | --------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| 用例文件     | 19 个                                               | 全部位于 `tests/unit/`                                                                   |
-| 用例总数     | 198                                                 | 197 通过 + 1 个 `it.fails`（CQ-08）                                                      |
-| 单次执行耗时 | 32s ~ 45s                                           | 纯 node 环境为主，适合做 PR 卡点                                                         |
-| 乱序执行     | 197 通过 / 1 预期失败                               | `--sequence.shuffle --sequence.seed=20261130` 结果一致                                   |
-| 覆盖率       | 语句 94.70% / 分支 88.08% / 函数 94.96% / 行 96.37% | `pnpm test:coverage`，仅统计 4 个 narrow include                                         |
-| 配置阈值     | 60 / 55 / 60 / 60                                   | 远低于实际水位，且仅在 `test:coverage` 生效                                              |
-| CI 现状      | `type-check → lint → test:coverage(+JUnit) → build` | 已跑覆盖率并归档 `coverage` / `junit` artifact，覆盖率 warn-only（T02）；T17 转 blocking |
-| 测试层级     | 仅单元测试                                          | 无组件、集成/契约、E2E 层                                                                |
+| 指标         | 实测值                                                         | 备注                                                                                                     |
+| ------------ | -------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| 用例文件     | 19 个                                                          | 全部位于 `tests/unit/`                                                                                   |
+| 用例总数     | 198                                                            | 197 通过 + 1 个 `it.fails`（CQ-08）                                                                      |
+| 单次执行耗时 | 32s ~ 45s                                                      | 纯 node 环境为主，适合做 PR 卡点                                                                         |
+| 乱序执行     | 197 通过 / 1 预期失败                                          | `--sequence.shuffle --sequence.seed=20261130` 结果一致                                                   |
+| 覆盖率       | 语句 94.70% / 分支 88.08% / 函数 94.96% / 行 96.37%            | `pnpm test:coverage`，仅统计 4 个 narrow include                                                         |
+| 配置阈值     | 60 / 55 / 60 / 60                                              | 远低于实际水位，且仅在 `test:coverage` 生效                                                              |
+| CI 现状      | `type-check → lint → 卫生检查 → test:coverage(+JUnit) → build` | 已跑覆盖率并归档 `coverage` / `junit` artifact，覆盖率 warn-only（T02）；卫生检查见 T07；T17 转 blocking |
+| 测试层级     | 仅单元测试                                                     | 无组件、集成/契约、E2E 层                                                                                |
 
 ### 1.2 基座能力验证结论
 
@@ -100,57 +100,19 @@
 
 ---
 
-## 三、分层设计规范（阶段 1 定稿）
+## 三、分层设计规范（阶段 1 已定稿）
 
-### 3.1 分层边界判定
+详见 [docs/testing-standards.md](./testing-standards.md)（T06，v1.0，2026-11-30）。
 
-| 维度         | 单元测试                                        | 组件测试                                    | 集成测试（含契约）                                          | 端到端                       |
-| ------------ | ----------------------------------------------- | ------------------------------------------- | ----------------------------------------------------------- | ---------------------------- |
-| 判定标准     | 单一函数 / composable / store，协作者全部可替换 | 单组件渲染，子组件与 API 可替换             | 2 个以上真实协作者联动（api + composable + 真实 mock 服务） | 真实浏览器 + 完整应用 + 路由 |
-| 网络         | 全部 mock                                       | MSW 或 mock                                 | 契约层用真实 `mock/routes.ts`，交互层用 MSW                 | MSW 或独立测试后端           |
-| 环境         | `node`                                          | `jsdom`                                     | `node`（契约）/ `jsdom`（交互）                             | Playwright                   |
-| 典型对象     | `api/core/*`、`models/*`、`composables/*`       | `ProTable`、`ProSearch`、表单、`FormUpload` | T-01~T-17 契约、列表页链路                                  | 登录 → CRUD → 上传           |
-| 执行频率     | 每次提交                                        | 每次 PR                                     | 每次 PR                                                     | 合并前 / 每日定时            |
-| 目标占比     | ~55%                                            | ~20%                                        | ~20%                                                        | ~5%                          |
-| 单条耗时上限 | 100ms                                           | 500ms                                       | 2s                                                          | 60s                          |
+该文档独立维护以下内容，本节不再重复，避免两处内容漂移：
 
-判定口诀：**能单点替换协作者是单元；只渲染一个组件是组件测试；必须多个真实部件协作是集成；必须经过浏览器与真实路由是端到端。**
+- 四层判定标准（单元 / 组件 / 集成含契约 / 端到端）与判定流程、每层正反例
+- 目录与命名规则、`describe` / `it` 句式、环境声明与跨层导入约束
+- 维护责任表（谁改 `tests/helpers`、谁能调阈值）
+- 反模式清单、单条用例耗时上限与层级执行频率
+- 规范变更的评审要求
 
-补充两条硬约束：
-
-- 契约测试只锁"前端序列化 ↔ mock 解析"的协议一致性，**不得用 MSW 手写 handler 替代**，否则会复制前端的错误假设。
-- MSW 只用于 UI 交互断言（loading、错误提示、空态、竞态），不做契约断言。
-
-### 3.2 目录与命名规则
-
-| 内容              | 位置                          | 命名示例                                   |
-| ----------------- | ----------------------------- | ------------------------------------------ |
-| 单元 / composable | `tests/unit/`                 | `useCrudTable.spec.ts`                     |
-| 组件              | `tests/components/`           | `ProTable.spec.ts`                         |
-| 契约              | `tests/integration/contract/` | `users.query.spec.ts`                      |
-| 链路交互          | `tests/integration/`          | `orders.list-flow.spec.ts`                 |
-| E2E               | `tests/e2e/`                  | `orders.crud.spec.ts`                      |
-| 测试助手          | `tests/helpers/`              | `mockServer.ts`、`httpClient.ts`、`msw.ts` |
-| 固定数据工厂      | `tests/fixtures/`             | `users.ts`                                 |
-| 全局补桩 / 清理   | `tests/setup.ts`              | —                                          |
-
-用例内部约定：
-
-- `describe` 用被测单元或链路名；`it` 用「`<场景>` 应 `<期望>`」。
-- 缺陷与规则编号作前缀：`CQ-08`、`R2`、`R10`、`T-01`。
-- `useModelCrud` 位于 `src/components/model-crud/`，但本质是 composable，测试归 `tests/unit/modelCrud.useModelCrud.spec.ts`；需要渲染页面的部分归 `tests/components/ModelCrudPage.spec.ts`。
-- 断言优先结构/key，不断言中文 UI 文案（文案走 `t()`，断言 key 或行为）。
-- `as never`、`as unknown as` 等替身统一收敛到 `tests/helpers`。
-
-### 3.3 维护责任
-
-| 资产                                             | 责任人                      | 职责                     |
-| ------------------------------------------------ | --------------------------- | ------------------------ |
-| `tests/unit/**`、`tests/components/**`           | 功能开发者                  | 随功能代码同 PR 提交     |
-| `tests/integration/**`                           | 模块 owner                  | 链路或协议变更时同步更新 |
-| `tests/e2e/**`                                   | 测试基建 owner + 模块 owner | 流程变更时共同评审       |
-| `tests/helpers/**`、`tests/fixtures/**`、`mock/` | 测试基建 owner              | 统一维护，变更需评审     |
-| 门禁阈值、CI 配置                                | 测试基建 owner + 技术负责人 | 调整需双人确认           |
+口径要点（只在此处保留结论，细节以规范文档为准）：契约测试归 `tests/integration/contract/`，契约层必须跑真实 `mock/routes.ts`，MSW 只做 UI 交互断言。
 
 ---
 
