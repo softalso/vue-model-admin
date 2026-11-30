@@ -1,4 +1,3 @@
-// @vitest-environment jsdom
 /**
  * 全局 app 上下文（message / notification / modal）：
  * 未注册时回退到 antdv 静态 API，注册后优先使用 <a-app> 提供的实例。

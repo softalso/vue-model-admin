@@ -1,7 +1,5 @@
-// @vitest-environment jsdom
 /**
  * 错误归一与提示策略：Axios 各类异常 → ApiError，提示去重 / 静默。
- * 需要 jsdom：locales 在模块加载时访问 localStorage/document。
  */
 import {
   AxiosError,

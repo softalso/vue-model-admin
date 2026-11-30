@@ -1,7 +1,5 @@
-// @vitest-environment jsdom
 /**
  * 表格数据流组合式函数：分页/搜索/重置/排序、回包探测、latest-wins、错误处理。
- * 需要 jsdom：useCrudTable 引入 ApiError，间接加载 locales。
  */
 import { describe, expect, it, vi } from 'vitest'
 

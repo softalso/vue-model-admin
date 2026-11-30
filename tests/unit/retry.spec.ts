@@ -1,7 +1,5 @@
-// @vitest-environment jsdom
 /**
  * 重试与退避：次数归一、可重试判定、执行语义。
- * 需要 jsdom：ApiError 依赖的 locales 在模块加载时访问 localStorage/document。
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
