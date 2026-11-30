@@ -9,7 +9,7 @@ import {
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from 'axios'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { messageError } = vi.hoisted(() => ({ messageError: vi.fn() }))
 
@@ -35,6 +35,13 @@ function axiosHttpError(status: number, data: unknown, headers: Record<string, s
 
 beforeEach(() => {
   messageError.mockClear()
+  // 去重依赖 Date.now：固定时间，避免真实时间跨用例串扰
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('ApiError', () => {
@@ -151,5 +158,15 @@ describe('notifyError', () => {
     notifyError(error)
 
     expect(messageError).toHaveBeenCalledTimes(1)
+  })
+
+  it('超过去重窗口后同一文案再次提示', () => {
+    const error = new ApiError({ kind: 'http', message: '提示-过期' })
+
+    notifyError(error)
+    vi.advanceTimersByTime(1600)
+    notifyError(error)
+
+    expect(messageError).toHaveBeenCalledTimes(2)
   })
 })
