@@ -10,16 +10,16 @@
 
 ## 范围
 
-- [ ] 新建 `tests/unit/modelCrud.useModelCrud.spec.ts`（文件头声明 `jsdom`）
-- [ ] 统一桩：
-  - [ ] `vi.mock('vue-i18n')`：`t` 返回 key 本身
-  - [ ] `vi.mock('@/composables/app')`：暴露 `message` / `modal` 的 spy
-- [ ] 提供最小 `ModelDef` 与 `ModelApi` 工厂（放 `tests/fixtures/model.ts`）
-- [ ] 覆盖默认流程：
-  - [ ] `openCreate` / `openEdit` 状态切换与 `editingId` 赋值
-  - [ ] `submitForm` create 与 edit 两种模式
-  - [ ] `confirmDelete` 的 `modal.confirm` 调用与 `onOk` 触发
-  - [ ] `confirmBatchDelete` 空数组直接返回
+- [x] 新建 `tests/unit/modelCrud.useModelCrud.spec.ts`（文件头声明 `jsdom`）
+- [x] 统一桩：
+  - [x] `vi.mock('vue-i18n')`：`t` 返回 key 本身
+  - [x] `vi.mock('@/composables/app')`：暴露 `message` / `modal` 的 spy
+- [x] 提供最小 `ModelDef` 与 `ModelApi` 工厂（放 `tests/fixtures/model.ts`）
+- [x] 覆盖默认流程：
+  - [x] `openCreate` / `openEdit` 状态切换与 `editingId` 赋值
+  - [x] `submitForm` create 与 edit 两种模式
+  - [x] `confirmDelete` 的 `modal.confirm` 调用与 `onOk` 触发
+  - [x] `confirmBatchDelete` 空数组直接返回
 
 ## 交付标准
 

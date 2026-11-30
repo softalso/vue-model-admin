@@ -109,6 +109,7 @@
 - **【硬性】** 默认环境为 `node`（见 [vitest.config.ts](file:///d:/练习工程/vue-model-admin/vitest.config.ts)）；需要 DOM 的文件首行加 `// @vitest-environment jsdom`，并在文件头注释说明**为什么**需要 jsdom。
 - **【硬性】** jsdom 的豁免理由只允许「被测模块在加载期依赖 DOM（如 `locales` 访问 `localStorage` / `document`）」或「被测行为本身就是 DOM 交互」，不得写成「不方便拆依赖」。存在豁免的文件必须登记，待条件成熟后改回 `node`。
   - 当前登记（2026-11-30，T07）：`tests/unit/http.spec.ts`（鉴权读写 token）、`tests/unit/theme.spec.ts`、`tests/unit/spotlight.spec.ts`（被测行为依赖 `matchMedia` / `document` / View Transitions）。
+  - 新登记（2026-11-30，T10）：`tests/unit/modelCrud.useModelCrud.spec.ts`（被测模块加载期依赖 `@/composables/app`，其真实实现回退到 antdv 静态 `message` / `Modal`）。
 - **【硬性】** 断言优先结构 / key：不断言中文 UI 文案。文案走 `t()`，断言 i18n key 或行为结果。
 - **【硬性】** `as never`、`as unknown as` 等类型替身统一收敛到 `tests/helpers/`，用例文件内不出现。
 - **【硬性】** 跨层导入禁止：单元层不得导入 `tests/components/**`、`tests/integration/**`；集成层不得调用端到端辅助函数。
@@ -165,6 +166,37 @@ it('空态展示', async () => {
 ```
 
 约束：同一 spec 只启动一个 `mockServer`（模块缓存会复用首次数据目录，助手会显式报错）；契约断言不得用 MSW（§2.4）。
+
+### 3.7 依赖 i18n / app 的 composable（T10）
+
+`useModelCrud` 这类 composable 内部调用 `useI18n()` 与 `useApp()`。测试只替换这两个边界协作者，不 mock 被测 composable 本身：
+
+```ts
+// @vitest-environment jsdom
+const { messageSuccess, modalConfirm } = vi.hoisted(() => ({
+  messageSuccess: vi.fn(),
+  modalConfirm: vi.fn(),
+}))
+
+// 部分 mock：保留 createI18n 供 @/locales 在加载期建实例，只把 t 收敛为 key
+vi.mock('vue-i18n', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('vue-i18n')>()
+  return { ...actual, useI18n: () => ({ t: (key: string) => key }) }
+})
+
+vi.mock('@/composables/app', () => ({
+  useApp: () => ({
+    message: { success: messageSuccess },
+    modal: { confirm: modalConfirm },
+  }),
+}))
+```
+
+要点：
+
+- `vue-i18n` 必须**部分** mock：全量替换会打断 `@/locales` 在加载期的 `createI18n`。
+- `modal.confirm` 是回调式 API：断言入参后手动调用 `onOk()`，无需渲染真实弹窗。
+- `createGlobalState` 的 app 单例跨用例可能残留调用记录，`beforeEach` 用 `mockReset()` 重置。
 
 ---
 
