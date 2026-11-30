@@ -39,6 +39,14 @@ describe('isBlank', () => {
     expect(isBlank([0])).toBe(false)
     expect(isBlank(['a'])).toBe(false)
   })
+
+  it('字符串按 trim 判空：纯空白视为空，但不改写原值', () => {
+    expect(isBlank('   ')).toBe(true)
+    expect(isBlank('\t\n')).toBe(true)
+    expect(isBlank(' a ')).toBe(false)
+    expect(isBlank(['', '   '])).toBe(true)
+    expect(isBlank(['a', '   '])).toBe(false)
+  })
 })
 
 describe('encodeScalar', () => {
@@ -224,5 +232,13 @@ describe('encodeQuery', () => {
     const search = encodeQuery({ n: 42, meta: { a: 1 } }, repeat)
     expect(search.get('n')).toBe('42')
     expect(search.get('meta')).toBe('{"a":1}')
+  })
+
+  it('纯空白字符串与数组内空白项不参与编码', () => {
+    expect(encodeQuery({ a: '   ', b: 'x' }, repeat).toString()).toBe('b=x')
+    expect(encodeQuery({ tags: ['a', '   '] }, repeat).getAll('tags')).toEqual(['a'])
+    expect(encodeQuery({ tags: ['   '] }, configWith({ arrayFormat: 'comma' })).has('tags')).toBe(
+      false,
+    )
   })
 })

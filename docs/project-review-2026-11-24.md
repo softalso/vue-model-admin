@@ -311,6 +311,8 @@ watch(
 
 #### CQ-08 勾选状态（P1）
 
+> 进度（2026-11-30）：`search` 清空勾选已修并转正用例；单删移除 key 见 [T11](tasks/T11-cq08-delete-selection.md)。
+
 - 单删成功后：从 `selectedRowKeys` 中移除该 key。
 - 查询条件变化时：默认清空勾选；如确实需要保留，提供 `preserveSelectionOnSearch` 显式开关。
 - 批量删除后：确认清空或只保留仍然存在的 key。

@@ -136,7 +136,7 @@ export interface UseCrudTableReturn<Row> {
   lastQuery: Readonly<Ref<SearchParams>>
   /** 触发表格初始加载（页面进入后调用一次） */
   load: () => Promise<void>
-  /** 查询：接收搜索表单值，重置页码为 1 后拉取 */
+  /** 查询：接收搜索表单值，清空勾选、重置页码为 1 后拉取 */
   search: (params?: SearchParams) => Promise<void>
   /** 重置：清空查询条件与勾选，页码回 1 并重查 */
   reset: () => Promise<void>
@@ -234,10 +234,12 @@ export function useCrudTable<Row, TParams = DefaultCrudParams>(
     await run()
   }
 
-  /** 查询：记录条件、页码回 1、重新拉取 */
+  /** 查询：记录条件、清空勾选、页码回 1、重新拉取 */
   async function search(params?: SearchParams): Promise<void> {
     queryBase.value = params ?? lastQuery.value
     lastQuery.value = queryBase.value
+    // 换视图后上一批勾选已不属于当前结果，必须清空（CQ-08）
+    selectedRowKeys.value = []
     pageIndex.value = 1
     await run()
   }
