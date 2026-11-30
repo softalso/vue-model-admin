@@ -10,17 +10,17 @@
 
 ## 范围
 
-- [ ] `tests/helpers/mockServer.ts`
-  - [ ] 创建临时数据目录，注入 `MOCK_DATA_DIR` 与 `MOCK_DELAY=0`
-  - [ ] 动态 `import()` 真实 `handleRequest`，按需 `http.createServer`
-  - [ ] 返回 `{ baseURL, dispose }`，`dispose` 关闭服务并清理临时目录
-  - [ ] 每个文件独立端口，避免并发冲突
-- [ ] `tests/helpers/httpClient.ts`
-  - [ ] `createHttp(resolveConfig(defaultConfig, { baseURL }))`，与前端调用链一致
-- [ ] `tests/helpers/msw.ts`
-  - [ ] 统一 `setupServer`、默认 handlers、`beforeAll/afterEach/afterAll`
-  - [ ] 默认 handlers 复用 `mock/seed.ts` 的纯种子函数
-- [ ] 示例用例：一个文件同时验证 mockServer 与 httpClient 可联通
+- [x] `tests/helpers/mockServer.ts`
+  - [x] 创建临时数据目录，注入 `MOCK_DATA_DIR` 与 `MOCK_DELAY=0`
+  - [x] 动态 `import()` 真实 `handleRequest`，按需 `http.createServer`
+  - [x] 返回 `{ baseURL, dispose }`，`dispose` 关闭服务并清理临时目录
+  - [x] 每个文件独立端口，避免并发冲突
+- [x] `tests/helpers/httpClient.ts`
+  - [x] `createHttp(resolveConfig(defaultConfig, { baseURL }))`，与前端调用链一致
+- [x] `tests/helpers/msw.ts`
+  - [x] 统一 `setupServer`、默认 handlers、`beforeAll/afterEach/afterAll`
+  - [x] 默认 handlers 复用 `mock/seed.ts` 的纯种子函数
+- [x] 示例用例：一个文件同时验证 mockServer 与 httpClient 可联通
 
 ## 交付标准
 
@@ -34,6 +34,15 @@
 ```bash
 pnpm exec vitest run tests/integration --pool=threads
 ```
+
+## 验证记录（2026-11-30）
+
+- `tests/integration` 全绿（4 passed / 1 skipped），示例用例 2 条覆盖「真实路由回包 + 临时目录落盘」。
+- 并发：将示例复制为 3 个 spec 后以 `--pool=threads` 执行，8 passed，端口与数据目录互不干扰；
+  运行结束 `%TEMP%/vma-mock-*` 残留数为 0。
+- MSW：临时 spec 验证「默认 handler → `server.use` 覆盖 → 下一用例恢复默认」3 条通过（验证后删除）。
+- `pnpm type-check`、eslint、prettier、`pnpm test:hygiene` 均通过。
+- 附带改动：`tsconfig.app.json` 的 `types` 增加 `node`（`tests/helpers` 使用 `node:http` / `node:fs`）。
 
 ## 文档同步
 

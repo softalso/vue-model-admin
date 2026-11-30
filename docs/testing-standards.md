@@ -118,6 +118,54 @@
 
 - `useModelCrud` 位于 `src/components/model-crud/`，但本质是 composable：纯逻辑与流程归 `tests/unit/modelCrud.useModelCrud.spec.ts`；需要渲染页面的部分归 `tests/components/ModelCrudPage.spec.ts`。
 
+### 3.6 助手使用（T09）
+
+契约层：起真实 `mock/routes.ts`，临时数据目录 + `MOCK_DELAY=0` + 系统分配端口，无需手写端口或清理逻辑。
+
+```ts
+import { afterAll, beforeAll } from 'vitest'
+import { createTestHttp } from '../../helpers/httpClient'
+import { startMockServer, type MockServer } from '../../helpers/mockServer'
+
+let mock: MockServer
+beforeAll(async () => {
+  mock = await startMockServer()
+})
+afterAll(() => mock.dispose())
+```
+
+请求沿用前端同一条 `createHttp` 调用链，`baseURL` 已含 `/api` 前缀：
+
+```ts
+const http = createTestHttp(mock.baseURL)
+const page = await http.request<{ rows: unknown[]; total: number }>({
+  method: 'GET',
+  url: '/users',
+  params: { pageIndex: 1, pageSize: 2 },
+  expected: 'list',
+})
+```
+
+交互层：MSW 只做 UI 桩，默认数据来自 `mock/seed.ts`，单条用例可覆盖并在 `afterEach` 自动恢复。
+
+```ts
+import { http as mswHttp, HttpResponse } from 'msw'
+import { createTestHttp } from '../helpers/httpClient'
+import { MSW_BASE_URL, setupMswServer } from '../helpers/msw'
+
+const server = setupMswServer() // 自动注册 beforeAll / afterEach(reset) / afterAll
+const http = createTestHttp(MSW_BASE_URL)
+
+it('空态展示', async () => {
+  server.use(
+    mswHttp.get(`${MSW_BASE_URL}/users`, () => HttpResponse.json({ code: 0, rows: [], total: 0 })),
+  )
+  // ...断言空态
+})
+```
+
+约束：同一 spec 只启动一个 `mockServer`（模块缓存会复用首次数据目录，助手会显式报错）；契约断言不得用 MSW（§2.4）。
+
 ---
 
 ## 四、维护责任

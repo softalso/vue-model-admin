@@ -15,17 +15,17 @@
 
 ## 范围
 
-- [ ] `mock/routes.ts`
-  - [ ] `DATA_DIR` 支持 `process.env.MOCK_DATA_DIR`
-  - [ ] `TABLES` 改为惰性初始化，避免模块加载即建表
-- [ ] `mock/files.ts`
-  - [ ] `UPLOAD_DIR` 支持环境变量覆盖
-- [ ] `mock/db.ts`
-  - [ ] `MOCK_DELAY=0` 时跳过随机延迟
-  - [ ] `load()` 的固定 60ms 同样受开关控制
-- [ ] 仓库清理
-  - [ ] 处理三个已跟踪的 `mock/data/*.json`（取消跟踪或明确保留并说明原因）
-  - [ ] 确认 `.gitignore` 与跟踪状态一致
+- [x] `mock/routes.ts`
+  - [x] `DATA_DIR` 支持 `process.env.MOCK_DATA_DIR`
+  - [x] `TABLES` 改为惰性初始化，避免模块加载即建表
+- [x] `mock/files.ts`
+  - [x] `UPLOAD_DIR` 支持环境变量覆盖（`MOCK_UPLOAD_DIR` 优先，未设时跟随 `MOCK_DATA_DIR/uploads`）
+- [x] `mock/db.ts`
+  - [x] `MOCK_DELAY=0` 时跳过随机延迟
+  - [x] `load()` 的固定 60ms 同样受开关控制
+- [x] 仓库清理
+  - [x] 处理三个已跟踪的 `mock/data/*.json`（已 `git rm --cached` 取消跟踪，本地文件保留）
+  - [x] 确认 `.gitignore` 与跟踪状态一致（`mock/data/` 规则未变，取消跟踪后生效）
 
 ## 交付标准
 
@@ -40,6 +40,21 @@
 $env:MOCK_DATA_DIR="<temp>"; $env:MOCK_DELAY="0"; pnpm exec vitest run tests/integration/contract
 git status --short mock/
 ```
+
+## 验证记录（2026-11-30）
+
+用临时脚本起真实 `handleRequest`（只设 `MOCK_DATA_DIR` / `MOCK_DELAY`，不新增用例）实测：
+
+| 场景                                   | 默认延迟 | `MOCK_DELAY=0` |
+| -------------------------------------- | -------- | -------------- |
+| 连续 3 次 POST 新增（含首次建表落盘）  | 1550ms   | 23ms           |
+| `GET /api/products/options/categories` | 698ms    | 3ms            |
+
+- 读写仅发生在 `MOCK_DATA_DIR` 指向的临时目录（仅被访问的 `users` / `products` 建表，惰性生效）；
+  上传/下载均落临时目录，进程结束即清理。
+- 不设环境变量时 `UPLOAD_DIR` 仍为 `mock/data/uploads/`，`GET /api/users` 读取现有数据且无写入。
+- `git status --short mock/` 无运行期新增/改动，仅剩本任务的三处源码修改与三个 `D`（取消跟踪）。
+- 全量 `pnpm test:run`：213 passed / 2 skipped；`pnpm type-check`、eslint、prettier 均通过。
 
 ## 文档同步
 

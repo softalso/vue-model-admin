@@ -15,8 +15,15 @@
  * - DELETE /api/users?ids=1,2,3 → { code, deleted }
  *
  * 业务码约定：code=0 成功；HTTP 4xx/5xx 附带 message 供前端归一化提示。
+ *
+ * 环境变量（测试用，dev 不设时行为不变）：
+ * - `MOCK_DATA_DIR`：数据目录覆盖（契约测试指向临时目录，避免污染 mock/data）
+ * - `MOCK_DELAY=0`：跳过路由层模拟延迟（与 mock/db.ts 同开关）
+ *
+ * 注意：本模块在加载期读取 `MOCK_DATA_DIR`，测试需在动态 `import()` 之前设置。
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 import { JsonDb, NotFoundError, openTable } from './db.ts'
@@ -36,19 +43,49 @@ import { loadUpload, mimeOf, parseMultipart, saveUpload } from './files.ts'
 /** 业务行最小区分：只需 id（行字段由各实体种子 + 请求 payload 保证） */
 type Row = { id: number }
 
-const DATA_DIR = fileURLToPath(new URL('./data/', import.meta.url))
+/** 全部业务表名（约束惰性表实例、搜索白名单与默认值映射） */
+const TABLE_NAMES = [
+  'users',
+  'orders',
+  'products',
+  'contacts',
+  'articles',
+  'invoices',
+  'tasks',
+  'logs',
+] as const
 
-/** 表名 → 数据库实例（行只要求 id，字段由种子保证） */
-const TABLES = {
-  users: openTable(DATA_DIR, 'users', seedUsers),
-  orders: openTable(DATA_DIR, 'orders', seedOrders),
-  products: openTable(DATA_DIR, 'products', seedProducts),
-  contacts: openTable(DATA_DIR, 'contacts', seedContacts),
-  articles: openTable(DATA_DIR, 'articles', seedArticles),
-  invoices: openTable(DATA_DIR, 'invoices', seedInvoices),
-  tasks: openTable(DATA_DIR, 'tasks', seedTasks),
-  logs: openTable(DATA_DIR, 'logs', seedLogs),
-} as const
+type TableKey = (typeof TABLE_NAMES)[number]
+
+/** 是否业务表名（避免惰性初始化被未知路径提前触发） */
+function isTableKey(value: string): value is TableKey {
+  return (TABLE_NAMES as readonly string[]).includes(value)
+}
+
+/** 数据目录：MOCK_DATA_DIR 优先（测试临时目录），默认 mock/data；导出供测试助手校验生效 */
+export const DATA_DIR = process.env.MOCK_DATA_DIR?.trim()
+  ? resolve(process.env.MOCK_DATA_DIR.trim())
+  : fileURLToPath(new URL('./data/', import.meta.url))
+
+/** 表实例进程内单例：首次请求才初始化，模块加载期不建表 */
+let tables: Record<TableKey, JsonDb<Row>> | null = null
+
+/** 惰性获取表实例（行只要求 id，字段由种子保证） */
+function getTables(): Record<TableKey, JsonDb<Row>> {
+  if (!tables) {
+    tables = {
+      users: openTable<Row>(DATA_DIR, 'users', seedUsers),
+      orders: openTable<Row>(DATA_DIR, 'orders', seedOrders),
+      products: openTable<Row>(DATA_DIR, 'products', seedProducts),
+      contacts: openTable<Row>(DATA_DIR, 'contacts', seedContacts),
+      articles: openTable<Row>(DATA_DIR, 'articles', seedArticles),
+      invoices: openTable<Row>(DATA_DIR, 'invoices', seedInvoices),
+      tasks: openTable<Row>(DATA_DIR, 'tasks', seedTasks),
+      logs: openTable<Row>(DATA_DIR, 'logs', seedLogs),
+    }
+  }
+  return tables
+}
 
 /**
  * 参与查询过滤的字段白名单（其余任意 query 键忽略）。
@@ -56,7 +93,7 @@ const TABLES = {
  * 数组字段 = 任意命中，字符串/数字字段 = 范围（详见 matchesField）。
  * 白名单应与前端模型 schema 的可搜索字段对齐（含金额/数字/日期/布尔）。
  */
-const SEARCHABLE: Record<keyof typeof TABLES, readonly string[]> = {
+const SEARCHABLE: Record<TableKey, readonly string[]> = {
   users: [
     'username',
     'name',
@@ -169,7 +206,7 @@ const SEARCHABLE: Record<keyof typeof TABLES, readonly string[]> = {
 const READONLY_TABLES: readonly TableKey[] = ['logs']
 
 /** 新增时服务端补全的默认字段（模拟数据库 default 值，缺失字段由 payload 覆盖） */
-const SERVER_DEFAULTS: Record<keyof typeof TABLES, Partial<Row> & Record<string, unknown>> = {
+const SERVER_DEFAULTS: Record<TableKey, Partial<Row> & Record<string, unknown>> = {
   users: { status: 'active', createdAt: today() },
   orders: { status: 'pending', createdAt: today() },
   products: { status: 'on', createdAt: today() },
@@ -185,8 +222,6 @@ function today(): string {
   const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
-
-type TableKey = keyof typeof TABLES
 
 /** 带 HTTP 状态的业务错误：code 与 status 同义（演示后端无需细分级联码） */
 class HttpError extends Error {
@@ -619,8 +654,9 @@ async function handleBatchRemove(
   send(res, 200, { code: 0, message: 'ok', data: { deleted } })
 }
 
-/** 简单延迟：只有 options 接口用它模拟网络往返，让前端下拉 loading 可见 */
+/** 简单延迟：只有 options 接口用它模拟网络往返；MOCK_DELAY=0 时跳过 */
 function sleep(ms: number): Promise<void> {
+  if (process.env.MOCK_DELAY === '0') return Promise.resolve()
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
@@ -641,7 +677,7 @@ async function handleOptions(res: ServerResponse, key: TableKey, name: string): 
   await sleep(250) // 模拟网络往返
   if (key !== 'products') throw new HttpError(404, `表 ${key} 暂未提供远程选项`)
 
-  const rows = (await TABLES.products.list()) as Row[]
+  const rows = await getTables().products.list()
   let data: SearchOption[] = []
 
   if (name === 'categories') {
@@ -719,8 +755,8 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
 
   // 业务表选项接口优先：/api/products/options/categories 等，不落入通用 CRUD 的集合/行处理
   if (isOptionsPath(segments)) {
-    const key = segments[1] as TableKey
-    if (!(key in TABLES)) {
+    const key = segments[1]
+    if (!isTableKey(key)) {
       send(res, 404, { code: 404, message: `未知资源：${segments[1]}` })
       return true
     }
@@ -728,13 +764,13 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
     return true
   }
 
-  const key = segments[1] as TableKey
-  if (!(key in TABLES)) {
+  const key = segments[1]
+  if (!isTableKey(key)) {
     send(res, 404, { code: 404, message: `未知资源：${segments[1]}` })
     return true
   }
 
-  const table = TABLES[key] as unknown as JsonDb<Row>
+  const table = getTables()[key]
   const searchable = SEARCHABLE[key]
   const readonly = READONLY_TABLES.includes(key)
   const method = (req.method ?? 'GET').toUpperCase()
