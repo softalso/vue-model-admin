@@ -95,6 +95,8 @@ dist/assets/vue-i18n-BAe1GORY.js  324.88 kB │ gzip: 114.75 kB
 | CQ-14 | `src/components/model-crud/useModelCrud.ts:202,238`                                                                                                       | 用 `if (editingId.value)` 判断编辑态，主键为 `0` 或 `NaN` 时会被误判为新增。当前 id 从 1 开始，暂时不触发，但属于潜在边界错误。                                                                                                      | 低     | P3     |
 | CQ-15 | `src/components/pro-search/ProSearch.vue:91,175-181`                                                                                                      | `initialValues` 只在初始化时合并，后续变化不会同步；`ProCrudPage` 重置时又调用了一次 `resetFields`，属于重复但无害。                                                                                                                 | 低     | P3     |
 
+> 进度（2026-11-30）：CQ-14 已修复并补回归用例（T11：`editingId = 0` 走 update，`null` 走 create）。
+
 ### 4.2 P0/P1 重点修复方案
 
 #### CQ-01 数组查询参数（P0）
@@ -311,7 +313,7 @@ watch(
 
 #### CQ-08 勾选状态（P1）
 
-> 进度（2026-11-30）：`search` 清空勾选已修并转正用例；单删移除 key 见 [T11](tasks/T11-cq08-delete-selection.md)。
+> 进度（2026-11-30）：CQ-08 已修复（`search` 清空勾选 + 单删移除 key），回归用例见 T05 / [T11](tasks/T11-cq08-delete-selection.md)。
 
 - 单删成功后：从 `selectedRowKeys` 中移除该 key。
 - 查询条件变化时：默认清空勾选；如确实需要保留，提供 `preserveSelectionOnSearch` 显式开关。

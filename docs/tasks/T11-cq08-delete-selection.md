@@ -12,13 +12,13 @@
 
 ## 范围
 
-- [ ] `src/components/model-crud/useModelCrud.ts`
-  - [ ] `removeOneAndRefresh` 删除成功后调用已注入的 `clearSelection`
-- [ ] `tests/unit/modelCrud.useModelCrud.spec.ts`
-  - [ ] 单删成功后 `clearSelection` 被调用一次
-  - [ ] `editingId = 0` 时走 update 而非 create
-  - [ ] `editingId = null` 时走 create
-- [ ] 检查 `ProCrudPage` 侧 `clearSelection` 注入是否覆盖该路径
+- [x] `src/components/model-crud/useModelCrud.ts`
+  - [x] `removeOneAndRefresh` 删除成功后调用已注入的 `clearSelection`
+- [x] `tests/unit/modelCrud.useModelCrud.spec.ts`
+  - [x] 单删成功后 `clearSelection` 被调用一次
+  - [x] `editingId = 0` 时走 update 而非 create
+  - [x] `editingId = null` 时走 create
+- [x] 检查 `ProCrudPage` 侧 `clearSelection` 注入是否覆盖该路径
 
 ## 交付标准
 
