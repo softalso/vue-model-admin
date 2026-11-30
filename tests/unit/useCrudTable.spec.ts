@@ -91,6 +91,40 @@ describe('useCrudTable 默认契约', () => {
     expect(table.selectedRowKeys.value).toEqual([])
     expect(request).toHaveBeenLastCalledWith({ page: { pageIndex: 1, pageSize: 20 } })
   })
+
+  it('reset 清空条件与勾选，但保留排序（与 pageSize 行为一致）', async () => {
+    const buildParams = vi.fn(
+      (query: Record<string, unknown>, pageIndex: number, pageSize: number, sort: SortInput[]) => ({
+        query,
+        pageIndex,
+        pageSize,
+        sort,
+      }),
+    )
+    const request = vi.fn(async () => ({}))
+    const table = useCrudTable<unknown, unknown>({ request, buildParams })
+    const sort: SortInput[] = [{ field: 'id', order: 'asc' }]
+
+    await table.onSortChange(sort)
+    table.selectedRowKeys.value = ['1']
+    await table.search({ name: 'x' })
+    await table.reset()
+
+    expect(table.selectedRowKeys.value).toEqual([])
+    expect(buildParams).toHaveBeenLastCalledWith({}, 1, 20, sort)
+  })
+
+  // CQ-08：当前 search 只换条件、不清勾选。用 it.fails 标记期望行为，
+  // 修复后该用例会转为失败，提示把 it.fails 改回 it。
+  it.fails('search 切换条件后应清空勾选（CQ-08 待修复）', async () => {
+    const request = vi.fn(async () => ({ data: [], limit: 0 }))
+    const table = useCrudTable({ request })
+    table.selectedRowKeys.value = ['1']
+
+    await table.search({ name: 'x' })
+
+    expect(table.selectedRowKeys.value).toEqual([])
+  })
 })
 
 describe('回包解析', () => {

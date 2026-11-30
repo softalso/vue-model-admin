@@ -5,7 +5,7 @@
  * 需要 jsdom：错误模块间接加载 locales（访问 localStorage/document）。
  */
 import type { AxiosAdapter, AxiosResponse, InternalAxiosRequestConfig } from 'axios'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { messageError } = vi.hoisted(() => ({ messageError: vi.fn() }))
 
@@ -14,6 +14,13 @@ vi.mock('@/composables/app', () => ({
 }))
 
 import http, { fetchList, postCreate, putUpdate, removeMany, removeOne } from '@/api/http'
+
+/** 保存原始 adapter，避免本文件改写的 adapter 泄漏到其它用例 */
+const originalAdapter = http.defaults.adapter
+
+afterEach(() => {
+  http.defaults.adapter = originalAdapter
+})
 
 interface Reply {
   status?: number

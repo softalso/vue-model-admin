@@ -36,12 +36,25 @@ export default defineConfig({
   test: {
     environment: 'node',
     globals: false,
+    // 每个用例前清空 mock 调用记录，避免跨用例串扰
+    clearMocks: true,
     setupFiles: ['./tests/setup.ts'],
     include: ['tests/**/*.spec.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/api/**/*.ts', 'src/composables/**/*.ts', 'src/models/**/*.ts'],
+      include: [
+        'src/api/**/*.ts',
+        'src/composables/**/*.ts',
+        'src/models/**/*.ts',
+        'src/components/pro-controls/uploadValue.ts',
+      ],
       exclude: ['src/**/*.d.ts'],
+      thresholds: {
+        lines: 60,
+        statements: 60,
+        functions: 60,
+        branches: 55,
+      },
     },
   },
 })

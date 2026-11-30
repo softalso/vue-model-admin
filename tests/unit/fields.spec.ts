@@ -1,11 +1,17 @@
 /**
  * 字段派生逻辑：可搜索判定、列定义、搜索控件契约、状态色。
  */
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { columnWidth, isSearchable, statusColor, toColumns, toSearchFields } from '@/models/fields'
+import { optionStore } from '@/models/options'
 import { DATETIME_VALUE_FORMAT } from '@/models/types'
 import type { FieldDef, FieldKind } from '@/models/types'
+
+beforeEach(() => {
+  // 选项缓存是模块级单例，跨用例/重跑必须清理，避免 fetcher 命中缓存而不被调用
+  optionStore.clear()
+})
 
 /** 造一个最小 FieldDef，label 默认取 prop */
 function field(partial: Partial<FieldDef> & Pick<FieldDef, 'prop' | 'kind'>): FieldDef {

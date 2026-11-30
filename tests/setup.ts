@@ -6,6 +6,20 @@
  *
  * node 环境（默认）下没有 window，整段跳过，不影响纯逻辑用例。
  */
+import { enableAutoUnmount } from '@vue/test-utils'
+import { afterEach } from 'vitest'
+
+// 组件测试自动卸载（当前无组件用例时为空操作），避免 wrapper/DOM 跨用例残留
+enableAutoUnmount(afterEach)
+
+// 清理主题扩散用例写入 <html> 的临时变量，避免跨用例串联
+afterEach(() => {
+  if (typeof document === 'undefined') return
+  const style = document.documentElement.style
+  style.removeProperty('--theme-reveal-x')
+  style.removeProperty('--theme-reveal-y')
+  style.removeProperty('--theme-reveal-r')
+})
 
 if (typeof window !== 'undefined') {
   if (!('ResizeObserver' in globalThis)) {
