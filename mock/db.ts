@@ -6,14 +6,23 @@
  * - 缓存常驻内存，写完即更新缓存，读操作零 IO 延迟（但一律补 mock 延迟以贴近真实体验）。
  *
  * 仅 Node 侧使用（consumer 为 vite 插件），不进入前端 bundle。
+ *
+ * 环境变量：`MOCK_DELAY=0` 时随机 200–500ms 与 load() 的固定 60ms 全部跳过，
+ * 供契约测试消除等待；不设时保持 dev 的模拟体验。
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
 import type { StoreFile } from './types.ts'
 
+/** 延迟开关在调用时读取，环境变量在模块加载后、请求发出前设置同样生效 */
+function delayDisabled(): boolean {
+  return process.env.MOCK_DELAY === '0'
+}
+
 /** 模拟磁盘 IO + 网络的延迟（真实后端由耗时承担，这里显式等待以贴近体验） */
 function sleep(ms = 200 + Math.floor(Math.random() * 300)): Promise<void> {
+  if (delayDisabled()) return Promise.resolve()
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
