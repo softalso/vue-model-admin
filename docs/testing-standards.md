@@ -84,7 +84,9 @@
 | 固定数据工厂      | `tests/fixtures/`             | `users.ts`                                 |
 | 全局补桩 / 清理   | `tests/setup.ts`              | —                                          |
 
-现状（T07 已落地）：上述目录均已建立，`pnpm test:unit` / `test:components` / `test:integration` / `test:e2e` 按层执行。新用例必须落在对应目录，**不得**在 `tests/unit/` 下模拟其他层级。
+现状（T07 已落地）：上述目录均已建立，`pnpm test:unit` / `test:components` / `test:integration` 按层执行。新用例必须落在对应目录，**不得**在 `tests/unit/` 下模拟其他层级。
+
+E2E 执行器（2026-12-01，T22 前置）：`tests/e2e/` 由 Playwright 独立执行（`pnpm test:e2e`），已从 vitest 的 `projects` 中移除，避免两套运行器重复扫描同一目录；数据隔离与定位约定见 [tests/e2e/README.md](../tests/e2e/README.md)。
 
 ### 3.2 文件名
 
@@ -252,7 +254,7 @@ vi.mock('@/composables/app', () => ({
 
 - **【硬性】** 单条用例超过所在层上限视为待优化项，同层总耗时超目标时必须在巡检（阶段 4）中处理。
 - **【硬性】** 单元层目标环境为 `node`；现存的加载期 DOM 依赖豁免（见 §3.4）必须逐条登记，消除后改回 `node`。新增单元用例不得以「写起来方便」为由引入 jsdom。
-- **【建议】** 分层命令（由 [T07](./tasks/T07-test-layering-skeleton.md) 落地）：`pnpm test:unit`、`pnpm test:components`、`pnpm test:integration`、`pnpm test:e2e`；无分层命令时以 `pnpm test:run` 全量执行。
+- **【建议】** 分层命令（由 [T07](./tasks/T07-test-layering-skeleton.md) 落地）：`pnpm test:unit`、`pnpm test:components`、`pnpm test:integration` 走 vitest；`pnpm test:e2e` 走 Playwright，不进 CI 必过门禁；vitest 全量执行用 `pnpm test:run`。
 
 ---
 
@@ -289,6 +291,8 @@ vi.mock('@/composables/app', () => ({
 `test` 与 `coverage` 分开是为了让失败信息能区分「用例挂了」与「覆盖不够」，两者并行执行，不做前后依赖。
 
 启用状态（2026-12-01）：`dev` 已开启分支保护并勾选上述六项，`strict = true`（要求分支与基线同步后重跑）；`main` 暂未启用。
+
+E2E（Playwright）不在上述六项内：按路线图约定走每日定时 / 合并前手动，失败只告警，不阻断 PR。
 
 ### 9.2 覆盖率阈值
 

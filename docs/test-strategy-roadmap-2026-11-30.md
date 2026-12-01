@@ -473,6 +473,8 @@
 | Playwright / E2E 接入 | 未接入：`test:e2e` 仍是 vitest 占位，users / orders 两条 skip；应用当前无登录页与路由守卫      | **暂不接入**，保留占位，T22 巡检前重新评估     |
 
 > 决策（2026-12-01，T19 收尾）：Playwright 暂不接入，批次 B/C 不扩 E2E；保留 `tests/e2e/` 占位与 T19 跟踪。T19 原写的“登录态未就绪”不准确——项目当前无登录页/守卫，真实阻塞是运行器与测试数据隔离。T22 前若重启接入，需用 `MOCK_DATA_DIR` 临时目录 + `MOCK_DELAY=0`。
+>
+> 补充（2026-12-01，T22 前置）：E2E 已按上述条件接入 Playwright，`users` / `orders` 两条链路转为真实浏览器用例；`pnpm test:e2e` 由 Playwright 执行，`tests/e2e` 已移出 vitest projects，仍不进 PR 必过门禁。
 
 ---
 
