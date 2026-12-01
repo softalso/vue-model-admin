@@ -90,7 +90,7 @@
 import { UnorderedListOutlined } from '@antdv-next/icons'
 import type { TableColumnsType, TablePaginationConfig, TableProps } from 'antdv-next'
 import type { SortInput } from '@/api/core/types'
-import { computed, ref, useAttrs, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useAttrs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
@@ -348,6 +348,11 @@ watch(
   },
   { deep: true },
 )
+
+// 卸载时清掉未触发的防抖定时器：避免组件销毁后仍在 node 环境（无 window）里执行回调
+onBeforeUnmount(() => {
+  window.clearTimeout(hiddenKeysTimer)
+})
 
 // ---- 列宽：仅注入 resizable（不加回写/持久化/布局覆盖） ----
 /**
