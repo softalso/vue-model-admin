@@ -26,17 +26,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # 纯 Node 脚本，毫秒级完成，不装依赖
+  # 只跑纯 Node 脚本，不装依赖
   hygiene:
     name: hygiene
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
         uses: actions/checkout@v5
+      # setup-node 会按 packageManager 字段探测 pnpm 缓存目录，必须先装 pnpm
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v5
       - name: 安装 Node
         uses: actions/setup-node@v5
         with:
           node-version: 22
+          cache: pnpm
       # 拦截 it.only 与无追踪编号的 skip/fails/todo，避免用例被静默跳过
       - name: 测试卫生检查
         run: node scripts/check-test-hygiene.mjs
