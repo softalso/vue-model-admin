@@ -119,6 +119,74 @@ describe('ProTable 列显隐', () => {
   })
 })
 
+describe('ProTable 列显隐种子（T18）', () => {
+  /** 无记忆时使用 defaultHiddenKeys 作为初始隐藏集 */
+  it('无记忆时 defaultHiddenKeys 生效，且不主动写盘', async () => {
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+
+    expect(headerCount(wrapper)).toBe(2)
+    expect(window.localStorage.getItem(DEFAULT_STORAGE_KEY)).toBeNull()
+
+    wrapper.unmount()
+  })
+
+  it('本地记忆优先于 defaultHiddenKeys', async () => {
+    seedHiddenKeys(DEFAULT_STORAGE_KEY, ['status'])
+
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+    const titles = wrapper.findAll('thead th').map((th) => th.text())
+    expect(titles).toEqual(['ID', 'Name'])
+
+    wrapper.unmount()
+  })
+
+  it('固定列即使出现在记忆中也不隐藏', async () => {
+    seedHiddenKeys(DEFAULT_STORAGE_KEY, ['name'])
+
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { fixedKeys: ['name'] },
+    })
+
+    expect(headerCount(wrapper)).toBe(3)
+
+    wrapper.unmount()
+  })
+
+  it('记忆中的未知列 key 不影响渲染', async () => {
+    seedHiddenKeys(DEFAULT_STORAGE_KEY, ['ghost'])
+
+    const wrapper = await mountTable({})
+
+    expect(headerCount(wrapper)).toBe(3)
+
+    wrapper.unmount()
+  })
+
+  it('reset 回到 defaultHiddenKeys 并清除本地记忆', async () => {
+    seedHiddenKeys(DEFAULT_STORAGE_KEY, ['status'])
+
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+    expect(headerCount(wrapper)).toBe(2)
+
+    wrapper.vm.resetColumnSettings()
+    await nextTick()
+    // 等防抖写盘窗口结束，确认重置后不残留记忆
+    await new Promise((resolve) => setTimeout(resolve, 250))
+
+    const titles = wrapper.findAll('thead th').map((th) => th.text())
+    expect(titles).toEqual(['ID', 'Status'])
+    expect(window.localStorage.getItem(DEFAULT_STORAGE_KEY)).toBeNull()
+
+    wrapper.unmount()
+  })
+})
+
 describe('ProTable 分页与排序事件', () => {
   it('分页变化上抛 current 与 pageSize', async () => {
     const wrapper = await mountTable({ pagination: { current: 1, pageSize: 10, total: 30 } })

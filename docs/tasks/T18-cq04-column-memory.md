@@ -3,7 +3,7 @@
 - 阶段：2（M3）
 - 优先级：P2
 - 依赖：设计确认
-- 状态：待定，不进关键路径
+- 状态：已完成（2026-12-01）
 - 关联缺陷：CQ-04
 
 ## 背景
@@ -45,3 +45,41 @@
 
 - 若产品要求「每次进入都按 schema 重置」，则本任务应取消，改为文档澄清 README 表述。
 - 跨路由共享同一 storage key 会串扰，需按 `route.name` 隔离。
+
+## 实施结论（2026-12-01）
+
+### 方案裁决
+
+采用**方案 A 修正版**：
+
+- `ProTable` 的 `columnVisibilitySettings` 新增 `defaultHiddenKeys`，作为「无本地记忆时」的初始隐藏集；
+- `ModelCrudPage` 不再受控绑定 `column-hidden-keys`，只把 schema `hidden` 作为默认种子传入。
+
+不改 `ProTable` 的受控契约：外部显式传 `columnHiddenKeys` 时仍完全受控。
+
+### 语义定稿
+
+| 问题               | 结论                                                       |
+| ------------------ | ---------------------------------------------------------- |
+| schema `hidden`    | 默认隐藏，非强制；强制隐藏由 `fixedKeys` 承担              |
+| 记忆与 schema 冲突 | 记忆优先；无记忆时才用 schema 默认                         |
+| 隔离维度           | 按 `route.name`，同页多表用 `storageKey`                   |
+| 重置               | 回到 `defaultHiddenKeys` 并删除本地记忆，不是「全部显示」  |
+| 脏数据             | 已删除字段不参与渲染与计数；固定列即使出现在记忆中也不隐藏 |
+
+### 改动落点
+
+- `src/components/pro-table/types.ts`：`defaultHiddenKeys` 字段
+- `src/components/pro-table/ProTable.vue`：读取区分「无记忆 / 空记忆」、生效隐藏集收敛、重置回默认并清 storage
+- `src/components/model-crud/ModelCrudPage.vue`：改为非受控，传默认种子
+- 用例：`tests/components/ProTable.spec.ts` +5、`tests/components/ModelCrudPage.spec.ts` +3
+
+### 验证结果
+
+- 组件用例 23 条全绿；全量 327 通过 / 1 skipped
+- `pnpm run type-check`、ESLint 通过
+
+### 已知边界
+
+- 若用户已有记忆，schema 后续新增的 hidden 字段不会自动隐藏（记忆优先，属预期）。
+- 路由名缺失时回退 `pro-crud:column:default`，与既有行为一致。
