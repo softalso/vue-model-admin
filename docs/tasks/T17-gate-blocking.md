@@ -76,7 +76,7 @@
 
 ### 二、四类构造验证
 
-> 本分支按用户要求不提交、不推送，无法在 GitHub 上开临时 PR；四类场景用同一套门禁命令在本地等价构造，临时文件验证后均已删除。
+> 先在本地用同一套门禁命令做等价构造（临时文件验证后已删除），随后在 GitHub 上用 4 个临时 PR 实测，结果见第四节。
 
 | 场景             | 构造方式                                                               | 结果                                                                                                                    |
 | ---------------- | ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -93,10 +93,31 @@
 - `node scripts/check-diff-coverage.mjs --base=HEAD` 在无被测目录变更时输出「没有可统计的变更代码，跳过」并退出 0。
 - 正向验证：在 `src/composables/theme.ts` 临时追加一行导出并重新生成覆盖率，脚本输出 `src/composables/theme.ts: 1/1`、`100.00%` 通过（已还原，未留在工作区）。
 
-### 四、未在仓库内完成的两项
+### 四、线上验证（2026-12-01，GitHub Actions）
 
-- **分支保护**：属于 GitHub 仓库设置，代码库无法声明。合并本分支后，由仓库管理员按 `docs/testing-standards.md` §9.1 勾选 `type-check`、`lint`、`test`、`coverage`、`build`、`hygiene` 六项必需检查。
-- **线上耗时**：分支未推送，未在 Actions 实测。本地整轮覆盖率 81.32s，六个 job 并行，最长链路为覆盖率 job，预计满足 ≤ 10 分钟；首次真实 PR 后需补观测。
+正常 PR：[#17](https://github.com/softalso/vue-model-admin/pull/17)，一次通过，六个 check 全绿，单次 run 耗时 53s（05:40:31Z → 05:41:24Z，run `46584678646`）：
+
+| check      | 结果 | 耗时 |
+| ---------- | ---- | ---- |
+| hygiene    | pass | 13s  |
+| type-check | pass | 22s  |
+| lint       | pass | 13s  |
+| test       | pass | 35s  |
+| coverage   | pass | 49s  |
+| build      | pass | 25s  |
+
+四类构造 PR 均按预期拦截（验证后已关闭并删除分支）：
+
+| 场景             | PR                                                         | 变红的 check | 关键日志                                                                                                    |
+| ---------------- | ---------------------------------------------------------- | ------------ | ----------------------------------------------------------------------------------------------------------- |
+| 单测失败         | [#18](https://github.com/softalso/vue-model-admin/pull/18) | `test`       | `FAIL tests/unit/__gate-check__.spec.ts > gate check > T17 构造验证：断言失败`（`coverage` 因用例失败同红） |
+| 核心目录覆盖不足 | [#19](https://github.com/softalso/vue-model-admin/pull/19) | `coverage`   | `ERROR: Coverage for lines (97.22%) does not meet "src/api/**" threshold (99%)`                             |
+| 无追踪编号 skip  | [#20](https://github.com/softalso/vue-model-admin/pull/20) | `hygiene`    | `tests/unit/__hygiene-check__.spec.ts:3 skip/fails/todo 缺少追踪编号`                                       |
+| 新增代码覆盖不足 | [#21](https://github.com/softalso/vue-model-admin/pull/21) | `coverage`   | `[diff-coverage] 基准 origin/dev` / `新增代码行覆盖：0/2 = 0.00%`                                           |
+
+首次线上运行暴露并修复：`hygiene` job 没有安装 pnpm，`setup-node` 按 `packageManager` 探测缓存时失败；已在 commit `7fda784` 补上 `pnpm/action-setup`。
+
+分支保护：`dev` 已配置必需检查 `hygiene`、`type-check`、`lint`、`test`、`coverage`、`build`，`strict = true`（要求分支与基线同步后重跑），管理员不豁免；`main` 按约定本次未添加。
 
 ### 五、文档同步
 
