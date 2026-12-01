@@ -94,10 +94,13 @@ dist/assets/vue-i18n-BAe1GORY.js  324.88 kB │ gzip: 114.75 kB
 | CQ-13 | `src/components/model-crud/cell/ModelCellValue.vue:121-140`、`:70-76`                                                                                     | 每个单元格注册 `watchEffect` 并可能对大对象执行 `JSON.stringify`；详情态直接渲染完整 JSON。大表格/大嵌套字段会产生不必要的计算和 DOM 体积。                                                                                          | 低     | P2     |
 | CQ-14 | `src/components/model-crud/useModelCrud.ts:202,238`                                                                                                       | 用 `if (editingId.value)` 判断编辑态，主键为 `0` 或 `NaN` 时会被误判为新增。当前 id 从 1 开始，暂时不触发，但属于潜在边界错误。                                                                                                      | 低     | P3     |
 | CQ-15 | `src/components/pro-search/ProSearch.vue:91,175-181`                                                                                                      | `initialValues` 只在初始化时合并，后续变化不会同步；`ProCrudPage` 重置时又调用了一次 `resetFields`，属于重复但无害。                                                                                                                 | 低     | P3     |
+| CQ-16 | `src/modules/users/model.ts`、`src/modules/orders/model.ts`                                                                                               | CQ-05 已接通服务端排序，但 users / orders 模型均未声明 `columnProps.sorter`，页面表头没有排序入口。两个 P0/P1 模块的用户无法使用后端排序能力，T19 的 orders「排序」链路只能由表格状态驱动。                                          | 中     | P2     |
 
 > 进度（2026-11-30）：CQ-14 已修复并补回归用例（T11：`editingId = 0` 走 update，`null` 走 create）。
 >
 > 进度（2026-12-01）：CQ-10 已修复（T15：effect 按次序号丢弃迟到 `setState`，关闭弹窗清空状态并停止监听），回归用例见 `tests/components/ModelFormModal.spec.ts`。CQ-06 表单侧「远程覆盖静态」已由 `tests/components/ModelFormField.spec.ts` 锁定；搜索侧保持现状。CQ-07 已修复（T16：首页固定置顶并占 1 个名额，其余只保留最近 `MAX_TABS - 1` 个），回归用例见 `tests/unit/useTabs.spec.ts`。
+>
+> 进度（2026-12-01，T19）：新增 CQ-16，由 users / orders 模块补测发现。经评审本轮只记录不修复，避免把补测 PR 扩大为功能改造；修复方案为在 `users.balance`、`orders.amount` 等列补 `columnProps.sorter`，并补页面入口用例。
 
 ### 4.2 P0/P1 重点修复方案
 
@@ -461,6 +464,8 @@ async function run() {
 | Composable 单测 | Vitest + @vue/test-utils                | `useCrudTable` 请求竞态/分页/清空勾选、`useModelCrud` 新增/编辑 payload 语义           |
 | Mock 路由集成   | Vitest + 直接调用 handler 或启动 server | 数组查询、分页、批删、只读表 405、上传下载                                             |
 | E2E             | Playwright                              | 登录（接入后）、列表查询、编辑清空、上传、批量删除、语言/主题切换                      |
+
+> 进度（2026-12-01，T19）：E2E 仍未接入，ENG-12 保持打开；经决策**暂不接入 Playwright**，保留 `tests/e2e/` 占位到 T22 前重评，批次 B/C 不扩 E2E。
 
 建议先写 6 个高杠杆用例：
 
