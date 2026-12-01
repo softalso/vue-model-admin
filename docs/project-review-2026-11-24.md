@@ -96,6 +96,8 @@ dist/assets/vue-i18n-BAe1GORY.js  324.88 kB │ gzip: 114.75 kB
 | CQ-15 | `src/components/pro-search/ProSearch.vue:91,175-181`                                                                                                      | `initialValues` 只在初始化时合并，后续变化不会同步；`ProCrudPage` 重置时又调用了一次 `resetFields`，属于重复但无害。                                                                                                                 | 低     | P3     |
 
 > 进度（2026-11-30）：CQ-14 已修复并补回归用例（T11：`editingId = 0` 走 update，`null` 走 create）。
+>
+> 进度（2026-12-01）：CQ-10 已修复（T15：effect 按次序号丢弃迟到 `setState`，关闭弹窗清空状态并停止监听），回归用例见 `tests/components/ModelFormModal.spec.ts`。CQ-06 表单侧「远程覆盖静态」已由 `tests/components/ModelFormField.spec.ts` 锁定；搜索侧保持现状。
 
 ### 4.2 P0/P1 重点修复方案
 
