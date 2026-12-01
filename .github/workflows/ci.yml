@@ -33,14 +33,12 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v5
-      # setup-node 会按 packageManager 字段探测 pnpm 缓存目录，必须先装 pnpm
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v5
+      # 本 job 只跑 Node 脚本，不装依赖；pnpm store 不会生成，开 cache 会让
+      # post-job 保存缓存时报「Path Validation Error」并跳过，因此只装 Node
       - name: 安装 Node
         uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: pnpm
       # 拦截 it.only 与无追踪编号的 skip/fails/todo，避免用例被静默跳过
       - name: 测试卫生检查
         run: node scripts/check-test-hygiene.mjs
