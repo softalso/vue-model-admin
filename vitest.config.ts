@@ -89,6 +89,9 @@ export default defineConfig({
     ],
     coverage: {
       provider: 'v8',
+      // 显式声明报告产物：json / json-summary 供 diff 覆盖率脚本（T17）读取，
+      // clover 保留供外部覆盖率平台消费，text / html 供人读。
+      reporter: ['text', 'html', 'clover', 'json', 'json-summary'],
       // 口径覆盖全部运行时代码：业务模块与组件不再排除在外（T01）。
       // 阈值先锁实测 G0 减 2，阶段 3 后按路线图抬升。
       include: [
@@ -110,11 +113,21 @@ export default defineConfig({
       ],
       // G0（2026-11-30 实测）：语句 35.02 / 分支 42.52 / 函数 23.83 / 行 36.83。
       // 阈值取 G0 - 2 作为回归护栏，阶段 3 后按路线图逐批抬升。
+      //
+      // 分目录阈值（T17，2026-12-01 实测 - 2，先锁「不下降」）：
+      // api 97.22 / api-core 99.23 / models 100 / composables 98.35 / components 56.17。
+      // 路线图 §4.5.7 的目标是各目录行覆盖 ≥ 85%，由阶段 3（T19-T21）补测后逐批抬升，
+      // 现在直接设 85% 会让存量低覆盖目录把整条门禁卡死。
       thresholds: {
         lines: 34.83,
         statements: 33.02,
         functions: 21.83,
         branches: 40.52,
+        'src/api/**': { lines: 95 },
+        'src/api/core/**': { lines: 97 },
+        'src/models/**': { lines: 98 },
+        'src/composables/**': { lines: 96 },
+        'src/components/**': { lines: 54 },
       },
     },
   },
