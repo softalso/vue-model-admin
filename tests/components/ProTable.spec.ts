@@ -166,6 +166,41 @@ describe('ProTable 列显隐种子（T18）', () => {
     wrapper.unmount()
   })
 
+  it('记忆损坏时回退 defaultHiddenKeys，不抛错', async () => {
+    window.localStorage.setItem(DEFAULT_STORAGE_KEY, '{broken-json')
+
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+
+    expect(headerCount(wrapper)).toBe(2)
+
+    wrapper.unmount()
+  })
+
+  it('用户切换后写盘，重新挂载仍保持（CQ-04 主链路）', async () => {
+    const first = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+    expect(headerCount(first)).toBe(2)
+
+    // 驱动面板同一个 setter：只勾选 ID / Name，即隐藏 status
+    ;(first.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState[
+      'visibleColumnKeys'
+    ] = ['id', 'name']
+    await nextTick()
+    // 等防抖写盘窗口结束
+    await new Promise((resolve) => setTimeout(resolve, 250))
+
+    expect(window.localStorage.getItem(DEFAULT_STORAGE_KEY)).toContain('status')
+    first.unmount()
+
+    // 换一个默认集重新挂载，仍应按记忆隐藏 status
+    const second = await mountTable({})
+    expect(headerCount(second)).toBe(2)
+    second.unmount()
+  })
+
   it('reset 回到 defaultHiddenKeys 并清除本地记忆', async () => {
     seedHiddenKeys(DEFAULT_STORAGE_KEY, ['status'])
 

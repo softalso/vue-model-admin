@@ -1,8 +1,8 @@
-# T18 CQ-04 列显隐记忆（方案待定）
+# T18 CQ-04 列显隐记忆
 
 - 阶段：2（M3）
 - 优先级：P2
-- 依赖：设计确认
+- 依赖：设计确认（已完成）
 - 状态：已完成（2026-12-01）
 - 关联缺陷：CQ-04
 
@@ -24,10 +24,10 @@
 
 ## 范围（方案确定后展开）
 
-- [ ] 方案评审结论文档化
-- [ ] 实现改动（1 处主改动 + 兼容旧 key）
-- [ ] `tests/components/ProTable.spec.ts` 补记忆用例
-- [ ] `tests/components/ModelCrudPage.spec.ts` 补端到端记忆用例
+- [x] 方案评审结论文档化（见「实施结论 → 方案裁决 / 语义定稿」）
+- [x] 实现改动（1 处主改动 + 沿用原 storage key，兼容历史记忆）
+- [x] `tests/components/ProTable.spec.ts` 补记忆用例（+7）
+- [x] `tests/components/ModelCrudPage.spec.ts` 补端到端记忆用例（+3）
 
 ## 交付标准
 
@@ -72,12 +72,25 @@
 - `src/components/pro-table/types.ts`：`defaultHiddenKeys` 字段
 - `src/components/pro-table/ProTable.vue`：读取区分「无记忆 / 空记忆」、生效隐藏集收敛、重置回默认并清 storage
 - `src/components/model-crud/ModelCrudPage.vue`：改为非受控，传默认种子
-- 用例：`tests/components/ProTable.spec.ts` +5、`tests/components/ModelCrudPage.spec.ts` +3
+- 用例：`tests/components/ProTable.spec.ts` +7、`tests/components/ModelCrudPage.spec.ts` +3
 
 ### 验证结果
 
-- 组件用例 23 条全绿；全量 327 通过 / 1 skipped
+- 组件用例 25 条全绿（ProTable 17 / ModelCrudPage 8）
+- 全量 329 通过 / 1 skipped
 - `pnpm run type-check`、ESLint 通过
+
+### DoD 对照
+
+| 交付标准                   | 证据                                                                                                          | 状态       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------- |
+| 隐藏列后刷新保持           | `用户切换后写盘，重新挂载仍保持`（ProTable）                                                                  | 已覆盖     |
+| schema「强制隐藏」不可恢复 | 语义已定为「`hidden` = 默认隐藏，`fixedKeys` = 强制」；`固定列即使出现在记忆中也不隐藏` 覆盖 `fixedKeys` 分支 | 需确认语义 |
+| 首次无记忆按 schema 默认   | `首次访问按 schema hidden 默认隐藏`（ModelCrudPage）                                                          | 已覆盖     |
+| 旧 key 不导致崩溃          | `记忆中的未知列 key 不影响渲染`、`记忆损坏时回退 defaultHiddenKeys`                                           | 已覆盖     |
+| 手工验证                   | 未执行 dev server 手工验证；jsdom 已覆盖同等逻辑                                                              | 待补       |
+
+> DoD 第 2 条说明：schema 目前只有 `hidden`（默认隐藏），没有字段级「强制隐藏」属性。若产品要求某些字段永不可见，需要新增 `alwaysHidden` 并另立任务，本任务不包含该能力。
 
 ### 已知边界
 
