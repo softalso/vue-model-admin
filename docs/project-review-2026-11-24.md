@@ -101,6 +101,10 @@ dist/assets/vue-i18n-BAe1GORY.js  324.88 kB │ gzip: 114.75 kB
 > 进度（2026-12-01）：CQ-10 已修复（T15：effect 按次序号丢弃迟到 `setState`，关闭弹窗清空状态并停止监听），回归用例见 `tests/components/ModelFormModal.spec.ts`。CQ-06 表单侧「远程覆盖静态」已由 `tests/components/ModelFormField.spec.ts` 锁定；搜索侧保持现状。CQ-07 已修复（T16：首页固定置顶并占 1 个名额，其余只保留最近 `MAX_TABS - 1` 个），回归用例见 `tests/unit/useTabs.spec.ts`。
 >
 > 进度（2026-12-01，T19）：新增 CQ-16，由 users / orders 模块补测发现。经评审本轮只记录不修复，避免把补测 PR 扩大为功能改造；修复方案为在 `users.balance`、`orders.amount` 等列补 `columnProps.sorter`，并补页面入口用例。
+>
+> 进度（2026-12-01，T20）：CQ-05 / CQ-06 回归用例已补齐并可定位。
+> CQ-05（products 服务端排序）：`tests/unit/products.model.spec.ts`「CQ-05 回归：售价 / 库存 / 销量声明列排序」+ `tests/integration/products.list-flow.spec.ts`「分类筛选 → 售价排序 → 跨页保持」。
+> CQ-06（选项优先级）：`tests/unit/products.model.spec.ts` 的「CQ-06 回归」两条 + `tests/integration/products.list-flow.spec.ts`「CQ-06 回归：品类远程选项进入搜索区」。
 
 ### 4.2 P0/P1 重点修复方案
 
