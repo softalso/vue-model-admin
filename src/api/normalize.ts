@@ -102,6 +102,8 @@ function buildFilter(field: FieldDef, value: unknown, op: FilterOp): Filter | nu
       const items = (Array.isArray(value) ? value : [value])
         .filter((item) => !isBlank(item))
         .map(wire)
+        // toWire 对非法数字返回 null：丢弃这些项，避免产出 value: [null]
+        .filter((item) => !isBlank(item))
       return items.length ? { field: field.prop, op: 'in', value: items } : null
     }
     case 'between': {
@@ -109,12 +111,18 @@ function buildFilter(field: FieldDef, value: unknown, op: FilterOp): Filter | nu
       if (items.length !== 2) {
         return buildFilter(field, value, Array.isArray(value) ? 'in' : 'eq')
       }
-      return { field: field.prop, op: 'between', value: [wire(items[0]), wire(items[1])] }
+      const wired = items.map(wire)
+      // 任一端不是合法值（如非法数字）时整条区间条件丢弃
+      if (wired.some((item) => isBlank(item))) return null
+      return { field: field.prop, op: 'between', value: [wired[0], wired[1]] }
     }
     case 'like':
       return { field: field.prop, op: 'like', value: String(firstValue(value)) }
-    default:
-      return { field: field.prop, op, value: wire(firstValue(value)) } as Filter
+    default: {
+      const wired = wire(firstValue(value))
+      // 值非法（如非法数字）时不产出空条件
+      return isBlank(wired) ? null : ({ field: field.prop, op, value: wired } as Filter)
+    }
   }
 }
 
@@ -141,8 +149,14 @@ export function toWire(field: FieldDef, value: unknown): unknown {
     }
     case 'number':
     case 'money':
-    case 'percent':
-      return typeof value === 'string' && value.trim() !== '' ? Number(value) : value
+    case 'percent': {
+      if (typeof value === 'string' && value.trim() !== '') {
+        const parsed = Number(value)
+        return Number.isFinite(parsed) ? parsed : null
+      }
+      if (typeof value === 'number') return Number.isFinite(value) ? value : null
+      return value
+    }
     case 'boolean':
       if (value === 'true') return true
       if (value === 'false') return false

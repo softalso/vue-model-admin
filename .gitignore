@@ -40,5 +40,6 @@ dist-ssr
 # Mock 运行时写盘数据（dev server 自动生成，不入库）
 mock/data/
 
-# 测试覆盖率报告
+# 测试覆盖率与 JUnit 报告
 coverage/
+reports/

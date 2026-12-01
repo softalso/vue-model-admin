@@ -2,7 +2,7 @@
 /**
  * 传输层基座：请求头注入、query/body 放置、解包、空响应、契约错误、错误归一。
  * 用自定义 adapter 截获真实 axios 链路（含请求拦截器），不依赖网络。
- * 需要 jsdom：locales 在模块加载时访问 localStorage/document。
+ * 需要 jsdom：鉴权用例直接读写 localStorage 的 token。
  */
 import {
   AxiosError,
@@ -265,6 +265,30 @@ describe('契约错误（请求前拦截）', () => {
   })
 })
 
+describe('responseType / multipart', () => {
+  it('responseType 透传到 axios 配置', async () => {
+    const { client, seen } = makeClient({}, () => ({ data: new Blob(['x']) }))
+
+    await client.request({ url: '/x', responseType: 'blob' })
+
+    expect(seen[0].responseType).toBe('blob')
+  })
+
+  it('multipart 不覆盖调用方显式 Content-Type', async () => {
+    const { client, seen } = makeClient()
+
+    await client.request({
+      method: 'POST',
+      url: '/x',
+      body: new FormData(),
+      bodyType: 'multipart',
+      headers: { 'Content-Type': 'multipart/custom' },
+    })
+
+    expect(seen[0].headers.get('Content-Type')).toBe('multipart/custom')
+  })
+})
+
 describe('传输错误归一', () => {
   it('HTTP 错误转 ApiError（validation 不重试）', async () => {
     const { client } = makeClient({}, () => {
@@ -291,5 +315,75 @@ describe('传输错误归一', () => {
     })
 
     await expect(client.request({ url: '/x', retry: false })).rejects.toBeInstanceOf(ApiError)
+  })
+})
+
+describe('重试约束与 traceId（R2 / R10）', () => {
+  it('无 Idempotency-Key 的写请求即使 retry:true 也不重试', async () => {
+    const { client, seen } = makeClient({}, () => {
+      throw new AxiosError('timeout', 'ECONNABORTED')
+    })
+
+    await expect(
+      client.request({ method: 'POST', url: '/x', body: {}, retry: true }),
+    ).rejects.toMatchObject({ kind: 'timeout' })
+    expect(seen).toHaveLength(1)
+  })
+
+  it('带 Idempotency-Key 的写请求按 retry 次数重试', async () => {
+    let calls = 0
+    const { client, seen } = makeClient({}, () => {
+      calls += 1
+      if (calls === 1) throw new AxiosError('timeout', 'ECONNABORTED')
+      return { data: { code: 0, data: { id: 1 } } }
+    })
+
+    await expect(
+      client.request({
+        method: 'POST',
+        url: '/x',
+        body: {},
+        idempotencyKey: 'k-1',
+        retry: 1,
+        expected: 'data',
+      }),
+    ).resolves.toEqual({ id: 1 })
+    expect(seen).toHaveLength(2)
+  })
+
+  it('GET 默认自动重试瞬时故障并最终成功', async () => {
+    let calls = 0
+    const { client, seen } = makeClient({}, () => {
+      calls += 1
+      if (calls === 1) throw new AxiosError('timeout', 'ECONNABORTED')
+      return { data: { code: 0, rows: [{ id: 1 }], total: 1 } }
+    })
+
+    await expect(client.request({ url: '/x', expected: 'list' })).resolves.toEqual({
+      rows: [{ id: 1 }],
+      total: 1,
+    })
+    expect(seen).toHaveLength(2)
+  })
+
+  it('业务错误 traceId 优先取响应头', async () => {
+    const { client } = makeClient({}, () => ({
+      data: { code: 1001, message: '库存不足' },
+      headers: { 'x-request-id': 'srv-trace' },
+    }))
+
+    await expect(client.request({ url: '/x', silent: true })).rejects.toMatchObject({
+      kind: 'business',
+      traceId: 'srv-trace',
+    })
+  })
+
+  it('业务错误无响应头 traceId 时回退请求侧生成值', async () => {
+    const { client } = makeClient({}, () => ({ data: { code: 1001, message: '库存不足' } }))
+
+    await expect(client.request({ url: '/x', silent: true })).rejects.toMatchObject({
+      kind: 'business',
+      traceId: expect.any(String),
+    })
   })
 })

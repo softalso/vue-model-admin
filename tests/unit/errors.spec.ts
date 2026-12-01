@@ -1,7 +1,5 @@
-// @vitest-environment jsdom
 /**
  * 错误归一与提示策略：Axios 各类异常 → ApiError，提示去重 / 静默。
- * 需要 jsdom：locales 在模块加载时访问 localStorage/document。
  */
 import {
   AxiosError,
@@ -9,7 +7,7 @@ import {
   type AxiosResponse,
   type InternalAxiosRequestConfig,
 } from 'axios'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const { messageError } = vi.hoisted(() => ({ messageError: vi.fn() }))
 
@@ -35,6 +33,13 @@ function axiosHttpError(status: number, data: unknown, headers: Record<string, s
 
 beforeEach(() => {
   messageError.mockClear()
+  // 去重依赖 Date.now：固定时间，避免真实时间跨用例串扰
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 describe('ApiError', () => {
@@ -108,6 +113,28 @@ describe('toApiError', () => {
     expect(error).toMatchObject({ kind: 'http', status: 429, retryAfter: 2 })
   })
 
+  it('401 / 403 / 409 归一为 http，并用状态兜底文案', () => {
+    for (const status of [401, 403, 409]) {
+      const error = toApiError(axiosHttpError(status, null))
+
+      expect(error).toMatchObject({ kind: 'http', status })
+      expect(error.message).toContain(String(status))
+    }
+  })
+
+  it('429 无 Retry-After 时 retryAfter 为 undefined', () => {
+    expect(toApiError(axiosHttpError(429, null))).toMatchObject({
+      kind: 'http',
+      status: 429,
+      retryAfter: undefined,
+    })
+  })
+
+  it('null / undefined 入参与未知异常一致，归一为 unknown', () => {
+    expect(toApiError(null)).toMatchObject({ kind: 'unknown', message: 'null' })
+    expect(toApiError(undefined)).toMatchObject({ kind: 'unknown', message: 'undefined' })
+  })
+
   it('从响应头提取 traceId', () => {
     const error = toApiError(axiosHttpError(500, null, { 'x-request-id': 'trace-1' }))
 
@@ -151,5 +178,15 @@ describe('notifyError', () => {
     notifyError(error)
 
     expect(messageError).toHaveBeenCalledTimes(1)
+  })
+
+  it('超过去重窗口后同一文案再次提示', () => {
+    const error = new ApiError({ kind: 'http', message: '提示-过期' })
+
+    notifyError(error)
+    vi.advanceTimersByTime(1600)
+    notifyError(error)
+
+    expect(messageError).toHaveBeenCalledTimes(2)
   })
 })

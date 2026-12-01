@@ -27,14 +27,14 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       # 必须先于 setup-node：下面的 cache: pnpm 依赖已安装的 pnpm
       - name: 安装 pnpm
-        uses: pnpm/action-setup@v4
+        uses: pnpm/action-setup@v5
 
       - name: 安装 Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
@@ -48,8 +48,60 @@ jobs:
       - name: 代码规范
         run: pnpm run lint
 
-      - name: 单元测试
-        run: pnpm run test:run
+      # T07：拦截 it.only 与无追踪编号的 skip/fails/todo，避免用例被静默跳过。
+      # 纯 Node 脚本，毫秒级完成，放在测试前先暴露问题。
+      - name: 测试卫生检查
+        run: node scripts/check-test-hygiene.mjs
+
+      # 阶段 0：覆盖率阈值不达标只告警（warn-only），由 T17 转 blocking。
+      # 真实用例失败仍由下一步凭 JUnit 结果阻断，避免 warn-only 把测试失败一起放行。
+      # 直接用 pnpm exec 调 vitest，且用 --outputFile.junit 点号写法：
+      # 规避 `pnpm run xxx -- 参数` 透传在不同 pnpm 版本/平台上的差异，
+      # 以及多 reporter 下字符串 outputFile 归属不明的问题。
+      - name: 单元测试与覆盖率（warn-only）
+        id: tests
+        continue-on-error: true
+        run: pnpm exec vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
+
+      - name: 报告产物自检
+        if: always()
+        run: |
+          echo "workspace: $(pwd)"
+          ls -la reports || true
+          if [ ! -s reports/junit.xml ]; then
+            echo "::warning::未生成 reports/junit.xml，junit artifact 将缺失"
+          fi
+
+      - name: 用例失败阻断
+        if: steps.tests.outcome == 'failure'
+        run: |
+          if [ ! -f reports/junit.xml ]; then
+            echo "::error::未生成 JUnit 报告，测试执行异常"
+            exit 1
+          fi
+          if grep -Eq 'failures="[1-9][0-9]*"|errors="[1-9][0-9]*"' reports/junit.xml; then
+            echo "::error::存在失败用例，阻断合并"
+            exit 1
+          fi
+          echo "仅覆盖率阈值未达标：warn-only 放行（T17 转 blocking）"
+
+      - name: 上传覆盖率报告
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: 上传 JUnit 报告
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: junit
+          path: reports/
+          retention-days: 14
+          if-no-files-found: warn
 
       - name: 生产构建
         run: pnpm run build

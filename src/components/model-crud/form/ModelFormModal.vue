@@ -140,10 +140,24 @@ function resolveState(prop: string): Partial<FieldRenderState> | undefined {
  * setState 写渲染状态（改谁传谁的 prop），undefined 重置为默认态。
  */
 const effectStops = new Set<() => void>()
+/** 监听是否处于激活态：关闭弹窗后迟到的异步 setState 直接丢弃 */
+let effectsActive = false
 
-function setupEffects(fields: FieldDef[]) {
+/** 停止全部 effect 监听（字段变化重建 / 弹窗关闭时调用） */
+function stopEffects() {
+  effectsActive = false
   for (const stop of effectStops) stop()
   effectStops.clear()
+}
+
+/** 清空字段渲染状态（关闭后不残留上一次的显隐/动态 props） */
+function clearFieldStates() {
+  for (const key of Object.keys(fieldStates)) delete fieldStates[key]
+}
+
+function setupEffects(fields: FieldDef[]) {
+  stopEffects()
+  effectsActive = true
 
   const ctx: FieldEffectCtx = {
     get form() {
@@ -164,7 +178,26 @@ function setupEffects(fields: FieldDef[]) {
   }
   for (const field of fields) {
     if (field.formOptions?.effect) {
-      const stop = watchEffect(() => field.formOptions!.effect!(ctx), { flush: 'post' })
+      // 每次重跑生成序号：异步 effect 迟到返回时只允许最后一次 setState 生效（CQ-10）
+      let runSeq = 0
+      const stop = watchEffect(
+        () => {
+          const seq = ++runSeq
+          const scopedCtx: FieldEffectCtx = {
+            get form() {
+              return props.model
+            },
+            get editing() {
+              return Boolean(props.editing)
+            },
+            setState(prop, state) {
+              if (effectsActive && seq === runSeq) ctx.setState(prop, state)
+            },
+          }
+          field.formOptions!.effect!(scopedCtx)
+        },
+        { flush: 'post' },
+      )
       effectStops.add(stop)
     }
   }
@@ -174,10 +207,21 @@ function setupEffects(fields: FieldDef[]) {
 watch(
   () => props.fields,
   (fields) => {
-    setupEffects(fields)
+    if (props.open) setupEffects(fields)
+    else stopEffects()
     preloadFieldOptions(fields)
   },
   { deep: true, immediate: true },
+)
+
+// 打开时按当前表单值重建 effect 状态；关闭时清空状态并停止监听，避免下次打开残留
+watch(
+  () => props.open,
+  (open) => {
+    clearFieldStates()
+    if (open) setupEffects(props.fields)
+    else stopEffects()
+  },
 )
 
 // ---- 布局树缺省流式：未显式声明 groups 时按字段顺序铺进 columns 网格 ----

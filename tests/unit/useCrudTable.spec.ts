@@ -1,13 +1,12 @@
-// @vitest-environment jsdom
 /**
  * 表格数据流组合式函数：分页/搜索/重置/排序、回包探测、latest-wins、错误处理。
- * 需要 jsdom：useCrudTable 引入 ApiError，间接加载 locales。
  */
 import { describe, expect, it, vi } from 'vitest'
 
 import { ApiError } from '@/api/core/errors'
 import type { SortInput } from '@/api/core/types'
-import { useCrudTable } from '@/composables/useCrudTable'
+import { createListQueryParams, useCrudTable } from '@/composables/useCrudTable'
+import type { FieldDef } from '@/models/types'
 
 describe('useCrudTable 默认契约', () => {
   it('默认入参是 { ...查询条件, page: { pageIndex, pageSize } }，并回填 data/limit', async () => {
@@ -89,6 +88,51 @@ describe('useCrudTable 默认契约', () => {
     expect(table.lastQuery.value).toEqual({})
     expect(table.selectedRowKeys.value).toEqual([])
     expect(request).toHaveBeenLastCalledWith({ page: { pageIndex: 1, pageSize: 20 } })
+  })
+
+  it('reset 清空条件与勾选，但保留排序（与 pageSize 行为一致）', async () => {
+    const buildParams = vi.fn(
+      (query: Record<string, unknown>, pageIndex: number, pageSize: number, sort: SortInput[]) => ({
+        query,
+        pageIndex,
+        pageSize,
+        sort,
+      }),
+    )
+    const request = vi.fn(async () => ({}))
+    const table = useCrudTable<unknown, unknown>({ request, buildParams })
+    const sort: SortInput[] = [{ field: 'id', order: 'asc' }]
+
+    await table.onSortChange(sort)
+    table.selectedRowKeys.value = ['1']
+    await table.search({ name: 'x' })
+    await table.reset()
+
+    expect(table.selectedRowKeys.value).toEqual([])
+    expect(buildParams).toHaveBeenLastCalledWith({}, 1, 20, sort)
+  })
+
+  // CQ-08（search 部分）：换查询条件后上一批勾选已不属于当前视图，必须清空。
+  it('search 切换条件后清空勾选', async () => {
+    const request = vi.fn(async () => ({ data: [], limit: 0 }))
+    const table = useCrudTable({ request })
+    table.selectedRowKeys.value = ['1']
+
+    await table.search({ name: 'x' })
+
+    expect(table.selectedRowKeys.value).toEqual([])
+  })
+
+  it('search 后 hasSelection 为 false、selectionCount 为 0', async () => {
+    const request = vi.fn(async () => ({ data: [], limit: 0 }))
+    const table = useCrudTable({ request })
+    table.selectedRowKeys.value = ['1', '2']
+    expect(table.hasSelection.value).toBe(true)
+
+    await table.search({ name: 'x' })
+
+    expect(table.hasSelection.value).toBe(false)
+    expect(table.selectionCount.value).toBe(0)
   })
 })
 
@@ -174,5 +218,28 @@ describe('latest-wins 与错误处理', () => {
     expect(table.selectionCount.value).toBe(2)
     table.clearSelection()
     expect(table.selectedRowKeys.value).toEqual([])
+  })
+})
+
+describe('createListQueryParams', () => {
+  const fields: FieldDef[] = [{ prop: 'name', label: 'name', kind: 'text' }]
+
+  it('搜索值归一为 filters，并附上分页与排序', () => {
+    const build = createListQueryParams(fields)
+
+    expect(build({ name: 'tom' }, 2, 10, [{ field: 'id', order: 'asc' }])).toEqual({
+      filters: [{ field: 'name', op: 'like', value: 'tom' }],
+      page: { index: 2, size: 10 },
+      sort: [{ field: 'id', order: 'asc' }],
+    })
+  })
+
+  it('无排序时不产生 sort 键', () => {
+    const build = createListQueryParams(fields)
+
+    expect(build({}, 1, 20, [])).toEqual({
+      filters: [],
+      page: { index: 1, size: 20 },
+    })
   })
 })

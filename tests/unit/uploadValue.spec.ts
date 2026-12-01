@@ -33,6 +33,24 @@ describe('serializeUploadValue', () => {
     expect(value).toBe('/api/files/a.png,/api/files/b.png')
   })
 
+  it('urls-array 非空时序列化为字符串数组', () => {
+    expect(
+      serializeUploadValue({ type: 'urls-array' }, [
+        { url: '/api/files/a.png' },
+        { url: '/api/files/b.png' },
+      ]),
+    ).toEqual(['/api/files/a.png', '/api/files/b.png'])
+  })
+
+  it('prefixed 非空时输出相对路径数组', () => {
+    expect(
+      serializeUploadValue({ type: 'prefixed' }, [
+        { url: '/upload/a.png' },
+        { url: '/upload/b.png' },
+      ]),
+    ).toEqual(['/upload/a.png', '/upload/b.png'])
+  })
+
   it('files 模式保留元数据，且不写入未提供的字段', () => {
     const value = serializeUploadValue({ type: 'files' }, [
       { url: '/api/files/a.png', name: 'a.png', size: 2048 },
@@ -57,6 +75,13 @@ describe('resolveUploadValue', () => {
 
   it('声明为数组模式但库里存了单个字符串时按单元素回显', () => {
     expect(resolveUploadValue({ type: 'urls-array' }, '/a.png')).toEqual([{ url: '/a.png' }])
+  })
+
+  it('prefixed 非空数组按元素回显，过滤空段', () => {
+    expect(resolveUploadValue({ type: 'prefixed' }, ['/a.png', '', '/b.png'])).toEqual([
+      { url: '/a.png' },
+      { url: '/b.png' },
+    ])
   })
 
   it('非字符串与非数组值一律解析为空列表', () => {

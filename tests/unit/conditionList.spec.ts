@@ -35,6 +35,24 @@ describe('conditionListFilters', () => {
     expect(compileFilters([], config)).toEqual({ conditions: [] })
   })
 
+  it('ne / gt / lt / lte 映射为同名 condition', () => {
+    const filters: Filter[] = [
+      { field: 'status', op: 'ne', value: 'paid' },
+      { field: 'amount', op: 'gt', value: 100 },
+      { field: 'amount', op: 'lt', value: 200 },
+      { field: 'amount', op: 'lte', value: 300 },
+    ]
+
+    expect(compileFilters(filters, config)).toEqual({
+      conditions: [
+        { name: 'status', condition: 'ne', value: 'paid' },
+        { name: 'amount', condition: 'gt', value: 100 },
+        { name: 'amount', condition: 'lt', value: 200 },
+        { name: 'amount', condition: 'lte', value: 300 },
+      ],
+    })
+  })
+
   it('分页 / 排序仍平铺在条件数组之外', () => {
     const params = compileListQuery(
       {

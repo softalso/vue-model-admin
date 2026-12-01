@@ -274,6 +274,8 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
     await api.value.remove(id)
     message.success(t('modelCrud.deleteSuccess'))
     await refreshTable()
+    // 与批量删除保持一致：刷新后清空勾选，避免批量操作条残留已删除记录（CQ-08）
+    clearSelection?.()
   }
 
   function confirmBatchDelete(keys: unknown[] | readonly unknown[]) {

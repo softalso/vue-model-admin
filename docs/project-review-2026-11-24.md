@@ -95,6 +95,10 @@ dist/assets/vue-i18n-BAe1GORY.js  324.88 kB │ gzip: 114.75 kB
 | CQ-14 | `src/components/model-crud/useModelCrud.ts:202,238`                                                                                                       | 用 `if (editingId.value)` 判断编辑态，主键为 `0` 或 `NaN` 时会被误判为新增。当前 id 从 1 开始，暂时不触发，但属于潜在边界错误。                                                                                                      | 低     | P3     |
 | CQ-15 | `src/components/pro-search/ProSearch.vue:91,175-181`                                                                                                      | `initialValues` 只在初始化时合并，后续变化不会同步；`ProCrudPage` 重置时又调用了一次 `resetFields`，属于重复但无害。                                                                                                                 | 低     | P3     |
 
+> 进度（2026-11-30）：CQ-14 已修复并补回归用例（T11：`editingId = 0` 走 update，`null` 走 create）。
+>
+> 进度（2026-12-01）：CQ-10 已修复（T15：effect 按次序号丢弃迟到 `setState`，关闭弹窗清空状态并停止监听），回归用例见 `tests/components/ModelFormModal.spec.ts`。CQ-06 表单侧「远程覆盖静态」已由 `tests/components/ModelFormField.spec.ts` 锁定；搜索侧保持现状。
+
 ### 4.2 P0/P1 重点修复方案
 
 #### CQ-01 数组查询参数（P0）
@@ -310,6 +314,8 @@ watch(
 - 关闭当前页后仍跳到相邻页。
 
 #### CQ-08 勾选状态（P1）
+
+> 进度（2026-11-30）：CQ-08 已修复（`search` 清空勾选 + 单删移除 key），回归用例见 T05 / [T11](tasks/T11-cq08-delete-selection.md)。
 
 - 单删成功后：从 `selectedRowKeys` 中移除该 key。
 - 查询条件变化时：默认清空勾选；如确实需要保留，提供 `preserveSelectionOnSearch` 显式开关。
