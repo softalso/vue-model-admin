@@ -35,7 +35,7 @@
 | T17 | 门禁转 blocking 与构造验证                          | 2    | P0     | T01、T02、T12-T16 | 已完成 |
 | T18 | CQ-04 列显隐记忆                                    | 2    | P2     | 设计确认          | 已完成 |
 | T19 | 业务模块补测：批次 A（users / orders）              | 3    | P0     | T17               | 已完成 |
-| T20 | 业务模块补测：批次 B（products / invoices / tasks） | 3    | P1     | T19               | 待开始 |
+| T20 | 业务模块补测：批次 B（products / invoices / tasks） | 3    | P1     | T19               | 已完成 |
 | T21 | 业务模块补测：批次 C（articles / contacts / logs）  | 3    | P1     | T20               | 待开始 |
 | T22 | 用例有效性巡检机制与首轮报告                        | 4    | P2     | T19-T21           | 待开始 |
 
