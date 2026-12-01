@@ -39,7 +39,14 @@ export function useAppTabs() {
         // 同一路径标题 key 变了（理论上不会），就地更新
         if (existing.titleKey !== titleKey) existing.titleKey = titleKey
       } else {
-        tabs.value = [...tabs.value, { key, titleKey }].slice(-MAX_TABS)
+        // 首页固定置顶并占 1 个名额，其余只保留最近 MAX_TABS - 1 个（CQ-07）；
+        // 首页缺失时（如外部直接改写 tabs）按现有顺序补回首位。
+        const home = tabs.value.find((tab) => tab.key === HOME_TAB.key) ?? { ...HOME_TAB }
+        const rest = [
+          ...tabs.value.filter((tab) => tab.key !== HOME_TAB.key),
+          { key, titleKey },
+        ].slice(-(MAX_TABS - 1))
+        tabs.value = [home, ...rest]
       }
     },
     { immediate: true },
