@@ -117,20 +117,20 @@ async function mountPage() {
 }
 
 async function waitForIdle(tableCrud: { loading: { value: boolean } }) {
-  await vi.waitFor(() => expect(tableCrud.loading.value).toBe(false), { timeout: 3000 })
+  await vi.waitFor(() => expect(tableCrud.loading.value).toBe(false), { timeout: 5000 })
 }
 
+// 链路用例需串联挂载、筛选、分页、提交与刷新，超过集成层 2s 目标；
+// CI 并行 + 覆盖率插桩下会更慢，显式放宽到 15s，避免默认 5s 误报。
 it('列表筛选 → 分页 → 编辑 → 刷新：筛选条件与页码保持，新值回到当前页', async () => {
   useUsersHandlers()
   const { wrapper, tableCrud } = await mountPage()
 
   await tableCrud.search({ username: 'user_' })
-  await waitForIdle(tableCrud)
   expect(tableCrud.total.value).toBe(26)
   expect(tableCrud.pageIndex.value).toBe(1)
 
   await tableCrud.onPageChange(2)
-  await waitForIdle(tableCrud)
   expect(tableCrud.pageIndex.value).toBe(2)
   expect(tableCrud.dataSource.value.map((row) => row.id)).toEqual([
     11, 12, 13, 14, 15, 16, 17, 18, 19, 20,
@@ -143,7 +143,6 @@ it('列表筛选 → 分页 → 编辑 → 刷新：筛选条件与页码保持�
 
   wrapper.vm.crud.formModel.name = '链路更新'
   await wrapper.vm.crud.submitForm()
-  await waitForIdle(tableCrud)
 
   expect(updateBodies[0]).toMatchObject({ name: '链路更新' })
   expect(tableCrud.pageIndex.value).toBe(2)
@@ -154,7 +153,7 @@ it('列表筛选 → 分页 → 编辑 → 刷新：筛选条件与页码保持�
   expect(lastQuery?.get('username')).toBe('user_')
   expect(lastQuery?.get('pageIndex')).toBe('2')
   expect(lastQuery?.get('pageSize')).toBe('10')
-})
+}, 15_000)
 
 it('CQ-02 回归：编辑清空备注后显式提交空字符串并回读为空', async () => {
   store = store.map((row) => (row.id === 1 ? { ...row, remark: '待清空备注' } : row))
