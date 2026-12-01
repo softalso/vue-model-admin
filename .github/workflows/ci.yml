@@ -33,14 +33,15 @@ jobs:
     steps:
       - name: 检出代码
         uses: actions/checkout@v5
-      # setup-node 会按 packageManager 字段探测 pnpm 缓存目录，必须先装 pnpm
-      - name: 安装 pnpm
-        uses: pnpm/action-setup@v5
+      # 本 job 只跑 Node 脚本，不装依赖。setup-node v5 的 package-manager-cache
+      # 默认 true：只要 package.json 有 packageManager 字段就会自动启用 pnpm 缓存，
+      # 未安装 pnpm 时直接报「Unable to locate executable file: pnpm」。
+      # 这里显式关闭自动缓存，也不装 pnpm。
       - name: 安装 Node
         uses: actions/setup-node@v5
         with:
           node-version: 22
-          cache: pnpm
+          package-manager-cache: false
       # 拦截 it.only 与无追踪编号的 skip/fails/todo，避免用例被静默跳过
       - name: 测试卫生检查
         run: node scripts/check-test-hygiene.mjs

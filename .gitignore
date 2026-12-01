@@ -43,3 +43,7 @@ mock/data/
 # 测试覆盖率与 JUnit 报告
 coverage/
 reports/
+
+# Playwright 运行产物
+playwright-report/
+test-results/

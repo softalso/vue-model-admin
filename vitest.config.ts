@@ -5,7 +5,7 @@
  * - `pnpm test:unit`         → tests/unit，node（少数 DOM 依赖用例用文件头 docblock 显式覆盖）
  * - `pnpm test:components`   → tests/components，jsdom
  * - `pnpm test:integration`  → tests/integration（含 contract），node
- * - `pnpm test:e2e`          → tests/e2e，node（浏览器层由 Playwright 承接，尚未接入）
+ * - `pnpm test:e2e`          → tests/e2e，由 Playwright 独立承接（不走本配置）
  *
  * 补充约定：
  * - 默认 environment 为 node（纯逻辑 / 契约用例最快）；
@@ -75,14 +75,6 @@ export default defineConfig({
         test: {
           name: 'integration',
           include: ['tests/integration/**/*.spec.ts'],
-          environment: 'node',
-        },
-      },
-      {
-        extends: true,
-        test: {
-          name: 'e2e',
-          include: ['tests/e2e/**/*.spec.ts'],
           environment: 'node',
         },
       },
