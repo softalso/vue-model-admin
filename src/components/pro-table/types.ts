@@ -6,6 +6,11 @@ export interface ColumnVisibilitySettings {
   storageKey?: string
   /** 不可隐藏的列 key（如「操作」列），面板中禁用 */
   fixedKeys?: string[]
+  /**
+   * 初始隐藏列 key（如 schema 中的 hidden 字段）。
+   * 仅在没有本地记忆时生效；「重置」会回到该集合。
+   */
+  defaultHiddenKeys?: string[]
 }
 
 /** 列显隐持久化结构：隐藏列 key 集合（存隐藏集：新增列默认显示） */
