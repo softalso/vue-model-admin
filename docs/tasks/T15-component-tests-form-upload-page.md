@@ -10,22 +10,22 @@
 
 ## 范围
 
-- [ ] `tests/components/ModelFormModal.spec.ts`
-  - [ ] 新增 / 编辑回填
-  - [ ] 提交中禁用重复提交
-  - [ ] 级联 effect 竞态：快速切换依赖字段只采用最后一次结果（CQ-10）
-  - [ ] 关闭后残留状态清理
-- [ ] `tests/components/ModelFormField.spec.ts`
-  - [ ] 字段 kind 到控件映射
-  - [ ] 选项优先级：远程结果覆盖静态（CQ-06）
-- [ ] `tests/components/FormUpload.spec.ts`
-  - [ ] `thumbUrl` 不回写业务值
-  - [ ] 大小 / 类型白名单
-  - [ ] 上传失败提示
-- [ ] `tests/components/ModelCrudPage.spec.ts`
-  - [ ] `canCreate` / 批量权限对按钮的开关
-  - [ ] 工具栏插槽
-  - [ ] 单删后勾选清理端到端验证（联动 T11）
+- [x] `tests/components/ModelFormModal.spec.ts`
+  - [x] 新增 / 编辑回填
+  - [x] 提交中禁用重复提交
+  - [x] 级联 effect 竞态：快速切换依赖字段只采用最后一次结果（CQ-10）
+  - [x] 关闭后残留状态清理
+- [x] `tests/components/ModelFormField.spec.ts`
+  - [x] 字段 kind 到控件映射
+  - [x] 选项优先级：远程结果覆盖静态（CQ-06）
+- [x] `tests/components/FormUpload.spec.ts`
+  - [x] `thumbUrl` 不回写业务值
+  - [x] 大小 / 类型白名单
+  - [x] 上传失败提示
+- [x] `tests/components/ModelCrudPage.spec.ts`
+  - [x] `canCreate` / 批量权限对按钮的开关
+  - [x] 工具栏插槽
+  - [x] 单删后勾选清理端到端验证（联动 T11）
 
 ## 交付标准
 

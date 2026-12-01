@@ -167,6 +167,11 @@ it('空态展示', async () => {
 
 约束：同一 spec 只启动一个 `mockServer`（模块缓存会复用首次数据目录，助手会显式报错）；契约断言不得用 MSW（§2.4）。
 
+边界（T13）：交互层只断言页面状态与结构（loading 复位、渲染行数、空态、竞态结果、勾选清理），
+不出现中文 UI 文案断言；handler 里的 rows/total 是交互桩，不承担协议正确性。
+jsdom 下跨域地址会触发 CORS 预检（OPTIONS），交互用例统一以 `window.location.origin` 作为 baseURL，
+示例见 `tests/integration/users.list-flow.spec.ts`。
+
 ### 3.7 依赖 i18n / app 的 composable（T10）
 
 `useModelCrud` 这类 composable 内部调用 `useI18n()` 与 `useApp()`。测试只替换这两个边界协作者，不 mock 被测 composable 本身：

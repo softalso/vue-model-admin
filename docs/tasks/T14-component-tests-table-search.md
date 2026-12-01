@@ -10,16 +10,16 @@
 
 ## 范围
 
-- [ ] `tests/components/ProTable.spec.ts`
-  - [ ] 列显隐记忆：写入 localStorage 后重新挂载仍生效
-  - [ ] 受控 `columnHiddenKeys` 与非受控分支的行为差异
-  - [ ] 分页 / 条数 / 排序事件上抛参数正确
-  - [ ] 勾选清空后表格状态同步
-- [ ] `tests/components/ProSearch.spec.ts`
-  - [ ] 7 种控件按字段 kind 渲染
-  - [ ] 折叠 / 展开、重置
-  - [ ] `pickFilled` 清洗：空白字符串与空数组不再提交（联动 T04）
-  - [ ] `initialValues` 仅在初始化时合并
+- [x] `tests/components/ProTable.spec.ts`
+  - [x] 列显隐记忆：写入 localStorage 后重新挂载仍生效
+  - [x] 受控 `columnHiddenKeys` 与非受控分支的行为差异
+  - [x] 分页 / 条数 / 排序事件上抛参数正确
+  - [x] 勾选清空后表格状态同步
+- [x] `tests/components/ProSearch.spec.ts`
+  - [x] 7 种控件按字段 kind 渲染
+  - [x] 折叠 / 展开、重置
+  - [x] `pickFilled` 清洗：空白字符串与空数组不再提交（联动 T04）
+  - [x] `initialValues` 仅在初始化时合并
 
 ## 交付标准
 
