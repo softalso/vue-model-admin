@@ -115,4 +115,4 @@ exit=1
 - T08 / T09 完成后，把 `tests/integration/contract/users.query.spec.ts` 与 `tests/helpers/*` 的占位替换为真实基座，契约层必须跑 `mock/routes.ts`。
 - T13 用正式 MSW 交互用例替换 `orders.list-flow.spec.ts` 的示例断言。
 - T14 / T15 扩充组件用例时沿用 `ProTable.spec.ts` 的挂载方式（i18n + memory router）。
-- T19 接入 Playwright 后，把 `tests/e2e/orders.crud.spec.ts` 的占位改为真实流程。
+- T19 未接入 Playwright（2026-12-01 决策暂不接入），`tests/e2e/orders.crud.spec.ts` 继续保留占位；待 T22 巡检前重新评估，接入时替换为真实流程。
