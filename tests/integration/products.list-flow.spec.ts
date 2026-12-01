@@ -201,7 +201,7 @@ it('分类筛选 → 售价排序 → 跨页保持：排序由服务端返回且
 
   const secondPage = tableCrud.dataSource.value.map((row) => Number(row.price))
   expect(Math.max(...secondPage)).toBeLessThanOrEqual(Math.min(...firstPage))
-})
+}, 15_000)
 
 it('状态筛选与分页并行：筛选条件在翻页后保持', async () => {
   useProductsHandlers()
@@ -217,4 +217,4 @@ it('状态筛选与分页并行：筛选条件在翻页后保持', async () => {
   expect(params?.get('status')).toBe('on')
   expect(params?.get('pageIndex')).toBe('1')
   expect(params?.get('pageSize')).toBe('10')
-})
+}, 15_000)

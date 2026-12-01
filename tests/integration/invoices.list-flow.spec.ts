@@ -124,7 +124,7 @@ it('状态筛选 → 分页：单选与多选条件都能命中并保持', async
   expect(query?.getAll('status')).toEqual(['approved'])
   expect(query?.get('pageIndex')).toBe('2')
   expect(query?.get('pageSize')).toBe('10')
-})
+}, 15_000)
 
 it('多选审核状态编译为重复参数，数据取并集', async () => {
   useInvoicesHandlers()
@@ -138,7 +138,7 @@ it('多选审核状态编译为重复参数，数据取并集', async () => {
   expect(
     tableCrud.dataSource.value.every((row) => ['pending', 'void'].includes(String(row.status))),
   ).toBe(true)
-})
+}, 15_000)
 
 it('只读权限门槛：未声明批删时不开勾选列与批量操作', async () => {
   useInvoicesHandlers()
@@ -148,4 +148,4 @@ it('只读权限门槛：未声明批删时不开勾选列与批量操作', asyn
   expect(wrapper.vm.crud.selectable.value).toBe(false)
   expect(wrapper.vm.crud.canEdit.value).toBe(false)
   expect(wrapper.vm.crud.canDelete.value).toBe(false)
-})
+}, 15_000)

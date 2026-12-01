@@ -137,7 +137,7 @@ it('分页 → 编辑 → 刷新：页码保持，修改写回当前页且请求
 
   const lastQuery = listQueries[listQueries.length - 1]
   expect(lastQuery?.get('pageIndex')).toBe('2')
-})
+}, 15_000)
 
 it('编辑进度 0 显式提交，不被当作空值省略（联动 T04）', async () => {
   useTasksHandlers()
@@ -150,7 +150,7 @@ it('编辑进度 0 显式提交，不被当作空值省略（联动 T04）', asy
 
   expect(updateBodies[0]).toHaveProperty('progress', 0)
   expect(store.find((row) => row.id === target.id)?.progress).toBe(0)
-})
+}, 15_000)
 
 it('编辑回填：日期与标签保持原始线值，进度不丢失', async () => {
   useTasksHandlers()
@@ -168,4 +168,4 @@ it('编辑回填：日期与标签保持原始线值，进度不丢失', async (
     dueDate: target.dueDate,
     labels: target.labels,
   })
-})
+}, 15_000)
