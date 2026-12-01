@@ -268,3 +268,57 @@ vi.mock('@/composables/app', () => ({
 
 - 测试文件同样遵守 `CLAUDE.md` 的 TypeScript 与工程纪律（禁止 `any`、ESLint/Prettier 接管格式、提交信息走 Conventional Commits）。
 - `CLAUDE.md` 未覆盖测试分层，测试资产以本文件为准；两者冲突时以 `CLAUDE.md` 为准，并提 PR 修正本文件。
+
+---
+
+## 九、门禁与豁免（T17）
+
+### 9.1 必需检查
+
+[ci.yml](file:///d:/练习工程/vue-model-admin/.github/workflows/ci.yml) 拆成 6 个独立 job，分支保护按名字要求以下检查全部通过，任一失败即不可合并：
+
+| 检查       | 内容                                              | 失败处理 |
+| ---------- | ------------------------------------------------- | -------- |
+| type-check | `pnpm run type-check`                             | 阻断     |
+| lint       | `pnpm run lint`                                   | 阻断     |
+| hygiene    | `node scripts/check-test-hygiene.mjs`             | 阻断     |
+| test       | 单元 / 组件 / 集成用例，通过率 100%，产出 JUnit   | 阻断     |
+| coverage   | 全局与分目录阈值、diff 覆盖率 ≥ 80%，产出覆盖率包 | 阻断     |
+| build      | `pnpm run build`                                  | 阻断     |
+
+`test` 与 `coverage` 分开是为了让失败信息能区分「用例挂了」与「覆盖不够」，两者并行执行，不做前后依赖。
+
+### 9.2 覆盖率阈值
+
+以 `vitest.config.ts` 为唯一实现，路线图 §4.5.7 只保留目标值。
+
+| 范围          | 实测（2026-12-01） | 当前阈值 | 抬升目标             |
+| ------------- | ------------------ | -------- | -------------------- |
+| 全局（行）    | 70.04%             | 34.83%   | 按阶段实测逐批抬升   |
+| 全局（语句）  | 68.86%             | 33.02%   | 同上                 |
+| 全局（分支）  | 69.49%             | 40.52%   | 同上                 |
+| 全局（函数）  | 61.17%             | 21.83%   | 同上                 |
+| `api`         | 97.22%             | 95%      | ≥ 85%（已达标）      |
+| `api/core`    | 99.23%             | 97%      | ≥ 85%（已达标）      |
+| `models`      | 100%               | 98%      | ≥ 85%（已达标）      |
+| `composables` | 98.35%             | 96%      | ≥ 85%（已达标）      |
+| `components`  | 56.17%             | 54%      | ≥ 85%（阶段 3 抬升） |
+
+- 阈值统一取「实测值 - 2」，先锁「不下降」；存量低覆盖目录直接设 85% 会让整条门禁长期红灯，抬升必须伴随补测（T19-T21）分批进行。
+- **【硬性】** 调整阈值需测试基建 owner + 技术负责人双人确认：PR 中给出调整前后的实测数据与影响范围，再改配置。
+
+### 9.3 diff 覆盖率口径
+
+由 [check-diff-coverage.mjs](file:///d:/练习工程/vue-model-admin/scripts/check-diff-coverage.mjs) 执行，只统计本次变更新增 / 修改的可执行行：
+
+- 分母只认 `coverage/coverage-final.json` 登记的可执行行，注释、空行、纯类型行不计；
+- 文件范围与 `coverage.include` 一致（`api` / `composables` / `models` / `components` / `modules` / `stores`）；
+- 忽略 `coverage.exclude` 中的类型与再导出文件（`*.d.ts`、`src/api/types.ts`、`src/api/core/types.ts`、`src/components/**/types.ts`、`src/models/index.ts`）；`src/models/types.ts` 含运行时常量，仍需统计；
+- 新增文件未进入覆盖率报告时，视为全部新增代码未覆盖；
+- 阈值 80%，不足时列出未覆盖行号并阻断。
+
+### 9.4 豁免流程
+
+- **【硬性】** 豁免需技术负责人书面批准（PR 评论或描述），写明理由、影响范围与恢复期限。
+- **【硬性】** 豁免有效期不超过 1 个迭代；到期未恢复则门禁重新阻断，未修复期间不得再次申请同一项。
+- **【硬性】** 豁免只能临时调整阈值或 CI 配置，并在同一 PR 内附恢复计划；不得用删除用例、`it.skip`、扩大 `coverage.exclude` 绕过（卫生检查仍生效）。
