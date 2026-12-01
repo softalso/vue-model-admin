@@ -11,15 +11,15 @@
 
 ## 范围
 
-- [ ] `src/components/layout/useTabs.ts`
-  - [ ] 截断逻辑改为：保留首页 + 保留最近 `MAX_TABS - 1` 个非首页标签
-  - [ ] 首页不存在时按现有顺序补回
-- [ ] `tests/unit/useTabs.spec.ts`（需 jsdom，依赖 `useRoute` / `useRouter` 桩）
-  - [ ] 打开 13 个页面后首页仍存在且位于首位
-  - [ ] 被淘汰的是最旧的非首页标签
-  - [ ] `closeTab`：首页不可关闭
-  - [ ] 关闭激活标签跳到相邻（优先右侧，其次左侧）
-  - [ ] 重复打开同一路径不新增标签
+- [x] `src/components/layout/useTabs.ts`
+  - [x] 截断逻辑改为：保留首页 + 保留最近 `MAX_TABS - 1` 个非首页标签
+  - [x] 首页不存在时按现有顺序补回
+- [x] `tests/unit/useTabs.spec.ts`（需 jsdom，依赖 `useRoute` / `useRouter` 桩）
+  - [x] 打开 13 个页面后首页仍存在且位于首位
+  - [x] 被淘汰的是最旧的非首页标签
+  - [x] `closeTab`：首页不可关闭
+  - [x] 关闭激活标签跳到相邻（优先右侧，其次左侧）
+  - [x] 重复打开同一路径不新增标签
 
 ## 交付标准
 
