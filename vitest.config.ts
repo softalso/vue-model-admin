@@ -123,7 +123,7 @@ export default defineConfig({
         statements: 33.02,
         functions: 21.83,
         branches: 40.52,
-        'src/api/**': { lines: 95 },
+        'src/api/**': { lines: 99 },
         'src/api/core/**': { lines: 97 },
         'src/models/**': { lines: 98 },
         'src/composables/**': { lines: 96 },
