@@ -290,6 +290,8 @@ vi.mock('@/composables/app', () => ({
 
 `test` 与 `coverage` 分开是为了让失败信息能区分「用例挂了」与「覆盖不够」，两者并行执行，不做前后依赖。
 
+触发方式（2026-12-02）：`push` 只监听 `main` / `dev`，用于验证合并结果；功能分支由 `pull_request` 触发，避免同一提交同时跑 push 与 PR 两条完整流水线；需要补跑任意分支时使用 `workflow_dispatch`。push 与 PR 的并发组保持独立，若合并到同一组，被 cancel 的 required check 会阻塞 PR 合并。
+
 启用状态（2026-12-02）：`dev` 与 `main` 均已开启分支保护并勾选上述六项，`strict = true`（要求分支与基线同步后重跑）；`main` 额外要求 PR 合并并开启「不允许绕过」（`enforce_admins = true`），本地 pre-push 只保留类型检查；`dev` 尚未要求 PR 且管理员可绕过，后续按需补齐。
 
 E2E（Playwright）不在上述六项内：按路线图约定走每日定时 / 合并前手动，失败只告警，不阻断 PR。
