@@ -6,7 +6,7 @@
 # - 依赖安装使用 --frozen-lockfile，锁文件与 package.json 不一致时直接失败，
 #   避免 CI 装出一份与本地不同的依赖树；
 # - 拆成多个 job 是为了让分支保护能按名字要求独立检查项：
-#   type-check / lint / test / coverage / build / hygiene；
+#   type-check / lint（含格式检查）/ test / coverage / build / hygiene；
 # - test 与 coverage 分开：test 只判定用例通过率（并产出 JUnit），
 #   coverage 判定阈值与 diff 覆盖率，失败时能直接定位是「用例挂了」还是「覆盖不够」。
 #   两者并行执行，各自加载缓存，整体耗时仍受最长链路约束。
@@ -20,9 +20,10 @@ on:
   workflow_dispatch:
 
 # 同一分支的新提交会取消上一次仍在跑的检查。
-# PR 事件与分支 push 的 ref 不同，用 head_ref 归并到同一组，避免同一份代码跑两遍。
+# push 事件取 ref_name（分支名），PR 事件取 head_ref（源分支名）；两者归一后，
+# 同一分支的 push 与 PR 才会归入同一组，避免同一份代码跑两遍。
 concurrency:
-  group: ci-${{ github.head_ref || github.ref }}
+  group: ci-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -82,6 +83,10 @@ jobs:
         run: pnpm install --frozen-lockfile
       - name: 代码规范
         run: pnpm run lint
+      # ESLint 通过 skipFormatting 关闭了格式规则，格式只靠本地 pre-commit 兜底；
+      # 这里显式检查，避免 --no-verify 或网页编辑造成的格式漂移绕过门禁。
+      - name: 格式检查
+        run: pnpm run format:check
 
   test:
     name: test
