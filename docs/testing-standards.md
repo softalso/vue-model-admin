@@ -282,7 +282,7 @@ vi.mock('@/composables/app', () => ({
 | 检查       | 内容                                              | 失败处理 |
 | ---------- | ------------------------------------------------- | -------- |
 | type-check | `pnpm run type-check`                             | 阻断     |
-| lint       | `pnpm run lint`                                   | 阻断     |
+| lint       | `pnpm run lint` + `pnpm run format:check`         | 阻断     |
 | hygiene    | `node scripts/check-test-hygiene.mjs`             | 阻断     |
 | test       | 单元 / 组件 / 集成用例，通过率 100%，产出 JUnit   | 阻断     |
 | coverage   | 全局与分目录阈值、diff 覆盖率 ≥ 80%，产出覆盖率包 | 阻断     |
@@ -290,7 +290,7 @@ vi.mock('@/composables/app', () => ({
 
 `test` 与 `coverage` 分开是为了让失败信息能区分「用例挂了」与「覆盖不够」，两者并行执行，不做前后依赖。
 
-启用状态（2026-12-01）：`dev` 已开启分支保护并勾选上述六项，`strict = true`（要求分支与基线同步后重跑）；`main` 暂未启用。
+启用状态（2026-12-02）：`dev` 与 `main` 均已开启分支保护并勾选上述六项，`strict = true`（要求分支与基线同步后重跑）；`main` 额外要求 PR 合并并开启「不允许绕过」（`enforce_admins = true`），本地 pre-push 只保留类型检查；`dev` 尚未要求 PR 且管理员可绕过，后续按需补齐。
 
 E2E（Playwright）不在上述六项内：按路线图约定走每日定时 / 合并前手动，失败只告警，不阻断 PR。
 
