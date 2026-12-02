@@ -9,8 +9,15 @@ const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
+      path: '/login',
+      name: 'login',
+      component: () => import('@/views/LoginView.vue'),
+      meta: { titleKey: 'auth.title', public: true },
+    },
+    {
       path: '/',
       component: () => import('@/c/layout/AdminLayout.vue'),
+      meta: { requiresAuth: true },
       children: [
         {
           path: '',
@@ -76,6 +83,12 @@ const router = createRouter({
           name: 'model-logs',
           component: () => import('@/modules/logs/LogsView.vue'),
           meta: { titleKey: 'model.logs' },
+        },
+        {
+          path: ':pathMatch(.*)*',
+          name: 'not-found',
+          component: () => import('@/views/NotFoundView.vue'),
+          meta: { titleKey: 'nav.notFound' },
         },
       ],
     },

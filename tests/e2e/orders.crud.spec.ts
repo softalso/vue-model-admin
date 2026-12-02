@@ -6,6 +6,8 @@
  */
 import { expect, test } from '@playwright/test'
 
+import { login } from './support/login'
+
 test.describe('orders 端到端', () => {
   test('新增 → 搜索可见 → 删除后消失', async ({ page }) => {
     const orderNo = `E2E-${Date.now()}`
@@ -14,6 +16,8 @@ test.describe('orders 端到端', () => {
     const rowByOrderNo = (value: string) =>
       page.locator('tr[data-row-key]').filter({ has: page.getByText(value, { exact: true }) })
 
+    // MOCK_AUTH=1 下业务接口需要登录态，先走真实登录
+    await login(page)
     await page.goto('/models/orders')
     await expect(page.locator('tr[data-row-key]').first()).toBeVisible()
 

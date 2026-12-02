@@ -1,0 +1,88 @@
+// @vitest-environment jsdom
+import { createPinia, setActivePinia } from 'pinia'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+
+const api = vi.hoisted(() => ({
+  loginApi: vi.fn(),
+  logoutApi: vi.fn(),
+  fetchMe: vi.fn(),
+}))
+
+vi.mock('@/api/auth', () => api)
+
+import type { AuthUser } from '@/api/auth'
+import { installAuthGuard } from '@/router/guard'
+
+const admin: AuthUser = {
+  id: 1,
+  username: 'admin',
+  name: '管理员',
+  role: 'admin',
+  permissions: ['view'],
+}
+
+const Stub = { render: () => null }
+
+function makeRouter(): Router {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/login', name: 'login', component: Stub, meta: { public: true } },
+      { path: '/home', name: 'home', component: Stub },
+      {
+        path: '/',
+        component: Stub,
+        meta: { requiresAuth: true },
+        children: [{ path: 'models/users', name: 'model-users', component: Stub }],
+      },
+    ],
+  })
+  installAuthGuard(router, getPinia())
+  return router
+}
+
+let pinia: ReturnType<typeof createPinia> | null = null
+
+function getPinia() {
+  if (!pinia) pinia = createPinia()
+  return pinia
+}
+
+beforeEach(() => {
+  localStorage.clear()
+  pinia = createPinia()
+  setActivePinia(pinia)
+  vi.clearAllMocks()
+})
+
+describe('installAuthGuard', () => {
+  it('未登录访问受保护页面跳登录并携带 redirect', async () => {
+    const router = makeRouter()
+
+    await router.push('/models/users')
+
+    expect(router.currentRoute.value.name).toBe('login')
+    expect(router.currentRoute.value.query.redirect).toBe('/models/users')
+  })
+
+  it('已登录可进入受保护页面', async () => {
+    localStorage.setItem('token', 'a1')
+    api.fetchMe.mockResolvedValue(admin)
+    const router = makeRouter()
+
+    await router.push('/models/users')
+
+    expect(router.currentRoute.value.name).toBe('model-users')
+  })
+
+  it('已登录访问登录页回首页', async () => {
+    localStorage.setItem('token', 'a1')
+    api.fetchMe.mockResolvedValue(admin)
+    const router = makeRouter()
+
+    await router.push('/login')
+
+    expect(router.currentRoute.value.name).toBe('home')
+  })
+})

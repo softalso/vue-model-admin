@@ -32,15 +32,22 @@ export interface MockServer {
   dispose(): Promise<void>
 }
 
+export interface MockServerOptions {
+  /** 是否开启业务接口 Bearer 校验（默认关闭，认证契约用例显式开启） */
+  auth?: boolean
+}
+
 /** 启动真实 mock 路由；返回地址与清理函数 */
-export async function startMockServer(): Promise<MockServer> {
+export async function startMockServer(options: MockServerOptions = {}): Promise<MockServer> {
   const dataDir = mkdtempSync(join(tmpdir(), 'vma-mock-'))
   const previous = {
     dataDir: process.env.MOCK_DATA_DIR,
     delay: process.env.MOCK_DELAY,
+    auth: process.env.MOCK_AUTH,
   }
   process.env.MOCK_DATA_DIR = dataDir
   process.env.MOCK_DELAY = '0'
+  process.env.MOCK_AUTH = options.auth ? '1' : '0'
 
   let handleRequest: typeof import('../../mock/routes.ts').handleRequest
   let actualDataDir: string
@@ -102,6 +109,7 @@ export async function startMockServer(): Promise<MockServer> {
     rmSync(dataDir, { recursive: true, force: true })
     restoreEnv('MOCK_DATA_DIR', previous.dataDir)
     restoreEnv('MOCK_DELAY', previous.delay)
+    restoreEnv('MOCK_AUTH', previous.auth)
   }
 }
 
@@ -124,7 +132,10 @@ function close(server: Server): Promise<void> {
   })
 }
 
-function restoreEnv(key: 'MOCK_DATA_DIR' | 'MOCK_DELAY', value: string | undefined): void {
+function restoreEnv(
+  key: 'MOCK_DATA_DIR' | 'MOCK_DELAY' | 'MOCK_AUTH',
+  value: string | undefined,
+): void {
   if (value === undefined) delete process.env[key]
   else process.env[key] = value
 }
