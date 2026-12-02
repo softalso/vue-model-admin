@@ -20,10 +20,10 @@ on:
   workflow_dispatch:
 
 # 同一分支的新提交会取消上一次仍在跑的检查。
-# push 事件取 ref_name（分支名），PR 事件取 head_ref（源分支名）；两者归一后，
-# 同一分支的 push 与 PR 才会归入同一组，避免同一份代码跑两遍。
+# push 用 ref、PR 用 head_ref，分组必须保持不同：若把两者合并到同一组，
+# 先启动的一方会被 cancel，而 cancelled 的 required check 会阻塞 PR 合并。
 concurrency:
-  group: ci-${{ github.head_ref || github.ref_name }}
+  group: ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
