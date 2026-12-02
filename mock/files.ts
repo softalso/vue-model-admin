@@ -1,5 +1,5 @@
 /**
- * mock 文件上传/下载（docs/model-form-file.md 的 mock 契约）。
+ * mock 文件上传/下载（与 src/components/pro-controls/uploadValue.ts 的文件字段契约对齐）。
  *
  * - POST /api/files：接收 multipart/form-data（字段名 file），真实字节流 → 落盘
  *   mock/data/uploads/<hash>.<ext>，返回 { url, name, size, ext }（url 即 GET 地址）。

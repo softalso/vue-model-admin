@@ -51,7 +51,7 @@
 4. 需要把组件挂载到 DOM 才能验证（渲染、事件、插槽）吗？→ **组件**
 5. 其余情况 → **单元**
 
-第 4 步之前必须确认「不是因为没有可替换的接缝才被迫挂载组件」；若如此，属于设计问题，先补接缝（见 [T08](./tasks/T08-mock-testability.md)），不要用组件测试掩盖。
+第 4 步之前必须确认「不是因为没有可替换的接缝才被迫挂载组件」；若如此，属于设计问题，先补接缝（见 T08，任务明细见[阶段总结](./archive/phase-summaries/test-phase-2026-11.md)），不要用组件测试掩盖。
 
 ### 2.3 正反例（每层一组）
 
@@ -254,7 +254,7 @@ vi.mock('@/composables/app', () => ({
 
 - **【硬性】** 单条用例超过所在层上限视为待优化项，同层总耗时超目标时必须在巡检（阶段 4）中处理。
 - **【硬性】** 单元层目标环境为 `node`；现存的加载期 DOM 依赖豁免（见 §3.4）必须逐条登记，消除后改回 `node`。新增单元用例不得以「写起来方便」为由引入 jsdom。
-- **【建议】** 分层命令（由 [T07](./tasks/T07-test-layering-skeleton.md) 落地）：`pnpm test:unit`、`pnpm test:components`、`pnpm test:integration` 走 vitest；`pnpm test:e2e` 走 Playwright，不进 CI 必过门禁；vitest 全量执行用 `pnpm test:run`。
+- **【建议】** 分层命令（由 T07 落地，见[阶段总结](./archive/phase-summaries/test-phase-2026-11.md)）：`pnpm test:unit`、`pnpm test:components`、`pnpm test:integration` 走 vitest；`pnpm test:e2e` 走 Playwright，不进 CI 必过门禁；vitest 全量执行用 `pnpm test:run`。
 
 ---
 
@@ -313,6 +313,7 @@ E2E（Playwright）不在上述六项内：按路线图约定走每日定时 / �
 | `components`  | 56.17%             | 54%      | ≥ 85%（阶段 3 抬升） |
 
 - 阈值统一取「实测值 - 2」，先锁「不下降」；存量低覆盖目录直接设 85% 会让整条门禁长期红灯，抬升必须伴随补测（T19-T21）分批进行。
+- 2026-12-02 复核：T19-T21 完成后全局行 79.6% / 分支 78.18%，`api` 95.34% / `api/core` 99.23% / `models` 100% / `composables` 98.34%；`components` 存量仍低于 90%。实际阈值始终以 `vitest.config.ts` 为准。
 - **【硬性】** 调整阈值需测试基建 owner + 技术负责人双人确认：PR 中给出调整前后的实测数据与影响范围，再改配置。
 
 ### 9.3 diff 覆盖率口径
