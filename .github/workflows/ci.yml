@@ -1,7 +1,9 @@
 # CI 门禁（T17）：所有检查项都是 blocking，任一失败即不可合并。
 #
 # 说明：
-# - 触发范围覆盖所有分支：功能分支直接推送也要有结果，否则检查形同虚设；
+# - push 只在 main / dev 触发，用于验证合并结果；功能分支由 PR 触发，避免同一个提交
+#   同时跑 push 与 PR 两条完整流水线；
+# - workflow_dispatch 允许在 Actions 页面手动补跑任意分支；
 # - pnpm 版本由 package.json 的 packageManager 字段决定，这里无需重复声明；
 # - 依赖安装使用 --frozen-lockfile，锁文件与 package.json 不一致时直接失败，
 #   避免 CI 装出一份与本地不同的依赖树；
@@ -14,7 +16,9 @@ name: CI
 
 on:
   push:
-    branches: ['**']
+    branches:
+      - main
+      - dev
   pull_request:
   # 允许在 Actions 页面手动触发，便于排查或补跑
   workflow_dispatch:

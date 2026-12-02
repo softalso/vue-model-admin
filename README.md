@@ -239,7 +239,7 @@ fix(style): 修正按钮在移动端的对齐
 允许的 `type`：`feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `build` / `ci` / `chore` / `revert` / `wip`
 
 - **commit-msg 钩子**：提交信息不符合规范时，commitlint 会拒绝提交。
-- **pre-commit 钩子**：lint-staged 只对暂存文件运行 ESLint 与 Prettier，失败即中断提交。
+- **pre-commit 钩子**：先跑测试卫生检查（拦截 `.only` 与无编号 `skip`），再由 lint-staged 对暂存文件运行 ESLint 与 Prettier，失败即中断提交。
 
 > 安装依赖后 `husky`（prepare 脚本）已自动注册 Git 钩子；若库目录被移动，重新执行 `npm install` 即可。
 
