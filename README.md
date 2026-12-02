@@ -14,7 +14,7 @@
 | 语言        | TypeScript 6（严格 + `erasableSyntaxOnly`）                      | `tsconfig.app.json` / `tsconfig.node.json` |
 | 状态管理    | Pinia 4（语言等全局状态）+ @vueuse/core（主题、全局单例）        | `src/stores/` / `src/composables/`         |
 | 多语言      | vue-i18n 11（中文 / English，含 antd 组件包与 dayjs 同步）       | `src/locales/`                             |
-| 请求        | axios（统一实例 + 业务码/HTTP 错误归一化）                       | `src/api/http.ts`                          |
+| 请求        | axios（统一实例 + 业务码/HTTP 错误归一化）                       | `src/api/core/`                            |
 | 日期        | dayjs                                                            | `src/components/config/base.vue`           |
 | Lint        | ESLint 10 + eslint-plugin-vue + typescript-eslint                | `eslint.config.js`                         |
 | 格式化      | Prettier 3                                                       | `.prettierrc.json` / `.prettierignore`     |
@@ -176,7 +176,7 @@
 
 ```
 src/
-├── api/                 # axios 实例、统一 CRUD、类型
+├── api/                 # 传输层：core/（http / query / retry / errors）、config、table、presets
 ├── components/
 │   ├── config/          # ConfigProvider / 主题 / 全局反馈注册
 │   ├── layout/          # 后台壳：AdminLayout、菜单、面包屑、页签、Logo、用户菜单
@@ -192,15 +192,21 @@ src/
 ├── router/              # 路由（挂 AdminLayout）
 ├── stores/              # Pinia
 └── views/               # 首页 / 关于等演示页
+tests/                   # Vitest 分层用例（unit / components / integration）+ Playwright e2e + helpers/fixtures
+scripts/                 # 测试卫生、diff 覆盖率、用例巡检、E2E 服务脚本
 mock/                    # Vite 插件式 mock 后端（运行时数据与上传产物不入库）
-docs/                    # 设计文档：后台布局、表单联动、文件上传
+docs/                    # 测试规范/路线图/阶段总结、API 对接评估与审查、项目检查报告
 ```
 
 ## 相关文档
 
-- [后台布局（左栏 + 面包屑 + 多页签）](docs/layout-admin.md)
-- [模型表单联动（effect）](docs/model-form-linkage.md)
-- [模型文件字段与 FormUpload](docs/model-form-file.md)
+- [测试分层设计规范](docs/testing-standards.md)
+- [测试体系建设路线图](docs/test-strategy-roadmap-2026-11-30.md)
+- [测试阶段总结（T01-T22）](docs/archive/phase-summaries/test-phase-2026-11.md)
+- [用例有效性巡检报告（2026-12）](docs/test-audit-2026-12.md)
+- [API 对接收敛设计](docs/api-integration-design-v2-2026-11-26.md)
+- [API 对接审查问题清单](docs/api-integration-review-2026-11-27.md)
+- [项目系统性检查报告](docs/project-review-2026-11-24.md)
 
 ## 快速开始
 
@@ -213,16 +219,25 @@ npm run dev          # 开发服务器（默认 http://localhost:5173）
 
 ## 命令
 
-| 命令                   | 说明                                  |
-| ---------------------- | ------------------------------------- |
-| `npm run dev`          | 启动开发服务器                        |
-| `npm run build`        | 类型检查 + 生产构建（产物在 `dist/`） |
-| `npm run preview`      | 本地预览生产构建                      |
-| `npm run type-check`   | 仅运行 vue-tsc 类型检查               |
-| `npm run lint`         | ESLint 全量检查                       |
-| `npm run lint:fix`     | ESLint 检查并自动修复                 |
-| `npm run format`       | Prettier 格式化全部                   |
-| `npm run format:check` | Prettier 校验（CI 用）                |
+| 命令                          | 说明                                  |
+| ----------------------------- | ------------------------------------- |
+| `npm run dev`                 | 启动开发服务器                        |
+| `npm run build`               | 类型检查 + 生产构建（产物在 `dist/`） |
+| `npm run preview`             | 本地预览生产构建                      |
+| `npm run type-check`          | 仅运行 vue-tsc 类型检查               |
+| `npm run lint`                | ESLint 全量检查                       |
+| `npm run lint:fix`            | ESLint 检查并自动修复                 |
+| `npm run format`              | Prettier 格式化全部                   |
+| `npm run format:check`        | Prettier 校验（CI 用）                |
+| `npm run test`                | Vitest 监听模式                       |
+| `npm run test:run`            | Vitest 全量执行（不含 E2E）           |
+| `npm run test:unit`           | 仅单元层（node）                      |
+| `npm run test:components`     | 仅组件层（jsdom）                     |
+| `npm run test:integration`    | 仅集成 / 契约层                       |
+| `npm run test:e2e`            | Playwright 端到端（不进 PR 必过门禁） |
+| `npm run test:coverage`       | 覆盖率（含全局与分目录阈值）          |
+| `npm run test:hygiene`        | 测试卫生检查（`.only` / 无编号 skip） |
+| `node scripts/test-audit.mjs` | 用例有效性巡检（月度报告）            |
 
 ## Git 提交规范
 

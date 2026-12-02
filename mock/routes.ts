@@ -239,7 +239,7 @@ function send(res: ServerResponse, status: number, body: ApiResponse): void {
   res.end(JSON.stringify(body))
 }
 
-/** POST /api/files：解析 multipart → 落盘 → 回 url + 元数据（契约见 docs/model-form-file.md） */
+/** POST /api/files：解析 multipart → 落盘 → 回 url + 元数据（契约见 mock/files.ts 与 uploadValue.ts） */
 async function handleUpload(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const parsed = await parseMultipart(req)
   if (!parsed.file) {

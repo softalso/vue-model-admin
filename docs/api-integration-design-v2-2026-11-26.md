@@ -6,6 +6,8 @@
 - 评估对象：`src/api/http.ts`、`src/api/model.ts`、`src/composables/useCrudTable.ts`、`src/components/pro-crud/ProCrudPage.vue`、`src/components/model-crud/useModelCrud.ts`、`src/components/pro-controls/FormUpload.vue`、`mock/routes.ts`、`vite.config.ts`
 - 变更声明：本文只做评估与设计，不修改任何业务代码
 
+> ⚠️ 文档状态（2026-12-02）：本文是 2026-11-26 的评估 / 设计基线。传输层收敛已落地（commit `2eea1f4` 及后续迭代），当前实现与未完成项以 [api-integration-review-2026-11-27.md](./api-integration-review-2026-11-27.md) 为准；下文“现状”章节描述改造前状态，仅作历史对照。
+
 ---
 
 ## 零、本文相对旧文档的收敛点

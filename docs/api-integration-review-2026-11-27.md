@@ -6,6 +6,8 @@
 - 验证情况：逐文件静态审查 + `npm run type-check` 通过；未运行单测 / 构建 / E2E，未做运行时抓包验证
 - 范围说明：本次 commit 落地的是设计文档 Phase 0/1/2 的内容（core 基座 + 配置 + normalize + table + 取消/重试 + 上传 + mock 开关）。归入 Phase 3/4 的项单独分组，不计为本次遗漏
 
+> 文档状态（2026-12-02 复核）：R1-R4、R10、R13、R14 已修复；R12 已定稿（非法数字 → `null`）；R5-R9、R11 仍为后续阶段 / 暂不处理。下文保留审查时的原始描述，状态以汇总表与本注记为准。
+
 ## 一、问题汇总
 
 | 编号 | 级别               | 问题                                                      | 阶段归属                       | 状态                                                                |
@@ -21,7 +23,7 @@
 | R9   | 低                 | cookie 鉴权未设 `withCredentials` / CSRF                  | 未明确（auth 类型扩展）        | 后续阶段                                                            |
 | R10  | 低                 | 业务错误 traceId 取自请求头而非响应头                     | Phase 1                        | ✅ 已修复：优先取响应头 traceId，回退请求侧值                       |
 | R11  | 低                 | create 空响应未从 `Location` 提取 id                      | Phase 0（E-11）                | 暂不处理（接受现状，无调用方依赖返回 id）                           |
-| R12  | 低                 | `toWire` 未覆盖金额→分、枚举→code、ID→string              | Phase 2/4                      | 待讨论（初评：可能无需实现，见第五节说明）                          |
+| R12  | 低                 | `toWire` 未覆盖金额→分、枚举→code、ID→string              | Phase 2/4                      | ✅ 已定稿：非法数字 → `null`；其余转换随 R6 / 字段元数据扩展        |
 | R13  | 低                 | `void crud.load()` 火并遗忘，存在未处理 Promise rejection | 既有模式，§8.3 验收项          | ✅ 已修复：run 不再上抛 ApiError，程序错误仍抛出                    |
 | R14  | 低（设计同源隐患） | 非 tag 的 2 元数组一律判为 `between`                      | 与设计 §6.6 伪代码一致，非偏离 | ✅ 已修复：`resolveOp` 按字段 kind / 显式 op 区分 `in` 与 `between` |
 
@@ -31,7 +33,7 @@
 
 - 设计文档 §5.11 写的是"mock 插件只在显式开启时挂载"（`VITE_USE_MOCK === 'true'` 才挂载，默认关）。
 - 实现：`vite.config.ts:53` `const useMock = env.VITE_USE_MOCK !== 'false'`，默认开启，显式 `false` 才关闭；`vite.config.ts:87-95` 关闭 mock 时启用真实后端代理。
-- 结论（2026-11-27 讨论）：**当前没有真实后端，默认开 mock 才能开发调试，属有意保留，代码不改**。真正待办只剩设计文档口径同步：把 §5.11 表述更新为"开发默认开启；联调 / 真实后端时设 `VITE_USE_MOCK=false` 关闭并走 `VITE_API_TARGET` 代理"，避免文档与代码互相矛盾。
+- 结论（2026-11-27 讨论）：**当前没有真实后端，默认开 mock 才能开发调试，属有意保留，代码不改**。设计文档口径同步已随 R1 修复完成（见第六节修复记录）。
 - 联调前检查项：确认环境变量已设置，防止 mock 抢先拦截真实请求（设计文档结论 #4 / §3.4 描述的风险在"忘记关 mock"时仍然存在）。
 
 ### R2 写请求重试未强制校验幂等键（隐患，当前无触发点）
@@ -67,7 +69,7 @@
 - 候选方案：
   - A（推荐）：旧默认值不动，新增显式工厂 `createListQueryParams(fields)` 供新页面使用；附录 A 表述改为"提供规范查询构建器，旧默认值迁移完成后删除"。零破坏，符合 §9.1。
   - B：按附录 A 字面改默认值为规范查询。需引入无元数据的启发式 normalize（eq/like、in/between 靠猜，正是 R14 的隐患来源），且要求消费默认值的页面 request 必须走 `createTableApi`，改动收益低、语义差。
-- 待讨论拍板。
+- 已按方案 A 落地（见第六节修复记录）：新增 `createListQueryParams(fields)` 规范查询构建器，旧嵌套 `page` 默认值保留至迁移完成。
 
 ## 三、后续阶段项（设计已承诺，本次不计遗漏）
 
@@ -88,6 +90,7 @@
 - 设计 §5.10 / E-15 / E-17：大小限制（前后端双重）、MIME/扩展名白名单、禁止 SVG 同源直出。
 - 现状：`FormUpload.vue` `defaultUpload` 已走统一传输层且不回写 `thumbUrl`（符合设计），但无 `beforeUpload` 大小/类型校验；`accept` 只约束文件选择器，自定义上传路径不拦截超限文件或 SVG。
 - 方向：`defaultUpload` / 默认 `beforeUpload` 加 `file.size` 上限与扩展名/MIME 白名单，拒绝 SVG 等可执行类型。
+- 状态（2026-12-02）：仍未实现。当前 `FormUpload` 只透传 `accept` / `beforeUpload` 挂载点，具体大小与 MIME 规则需由页面传入；组件用例仅锁定挂载点透传与失败项不写值。
 
 ### R8 validation 字段级错误未在表单消费（Phase 3）
 

@@ -5,6 +5,8 @@
 - 检查方式：全量代码阅读 + `vue-tsc` / ESLint / 生产构建 + 关键链路运行时探测 + Git 与依赖核查
 - 适用前提：当前项目定位是「可运行的中后台模板 / 演示工程」。本报告把「模板演示可接受」与「生产可用」分开判断；标注为生产级风险的项，在模板直接对外部署时会升级为 P0。
 
+> ⚠️ 文档状态（2026-12-02）：本文是 2026-11-24 的初次检查快照。CQ-01 ~ CQ-14、ENG-01/02/05/09/12 等条目已随迭代修复或关闭，具体进度见 §4.1、§7、§8.1 的进度说明；未关闭项（如 CQ-16、FT-02 导入导出、SEC-01/02/03）仍按表中描述跟踪。
+
 ## 一、结论摘要
 
 整体评价：**代码整洁度、类型约束和模板层设计明显高于普通脚手架，当前可以稳定运行和演示；但距离生产级仍有明显差距，主要集中在数据契约、编辑语义、上传安全、测试与 CI 五块。**
@@ -96,6 +98,8 @@ dist/assets/vue-i18n-BAe1GORY.js  324.88 kB │ gzip: 114.75 kB
 | CQ-15 | `src/components/pro-search/ProSearch.vue:91,175-181`                                                                                                      | `initialValues` 只在初始化时合并，后续变化不会同步；`ProCrudPage` 重置时又调用了一次 `resetFields`，属于重复但无害。                                                                                                                 | 低     | P3     |
 | CQ-16 | `src/modules/users/model.ts`、`src/modules/orders/model.ts`                                                                                               | CQ-05 已接通服务端排序，但 users / orders 模型均未声明 `columnProps.sorter`，页面表头没有排序入口。两个 P0/P1 模块的用户无法使用后端排序能力，T19 的 orders「排序」链路只能由表格状态驱动。                                          | 中     | P2     |
 
+> 说明：本节表格为 2026-11-24 初次检查快照；修复进度见下方按日期追加的进度说明。
+>
 > 进度（2026-11-30）：CQ-14 已修复并补回归用例（T11：`editingId = 0` 走 update，`null` 走 create）。
 >
 > 进度（2026-12-01）：CQ-10 已修复（T15：effect 按次序号丢弃迟到 `setState`，关闭弹窗清空状态并停止监听），回归用例见 `tests/components/ModelFormModal.spec.ts`。CQ-06 表单侧「远程覆盖静态」已由 `tests/components/ModelFormField.spec.ts` 锁定；搜索侧保持现状。CQ-07 已修复（T16：首页固定置顶并占 1 个名额，其余只保留最近 `MAX_TABS - 1` 个），回归用例见 `tests/unit/useTabs.spec.ts`。
@@ -105,6 +109,8 @@ dist/assets/vue-i18n-BAe1GORY.js  324.88 kB │ gzip: 114.75 kB
 > 进度（2026-12-01，T20）：CQ-05 / CQ-06 回归用例已补齐并可定位。
 > CQ-05（products 服务端排序）：`tests/unit/products.model.spec.ts`「CQ-05 回归：售价 / 库存 / 销量声明列排序」+ `tests/integration/products.list-flow.spec.ts`「分类筛选 → 售价排序 → 跨页保持」。
 > CQ-06（选项优先级）：`tests/unit/products.model.spec.ts` 的「CQ-06 回归」两条 + `tests/integration/products.list-flow.spec.ts`「CQ-06 回归：品类远程选项进入搜索区」。
+>
+> 进度（2026-12-02，全量复核）：CQ-01 / CQ-02 / CQ-03 已修复——数组查询由 `apiConfig.query.arrayFormat='repeat'` 编译，编辑态空值按 `normalizePayload(mode:'edit')` 显式提交，上传值只取服务端 `url`、`thumbUrl` 仅用于预览；CQ-04 已修复（T18 列显隐记忆）；CQ-09 已由 `useCrudTable.runSeq` 实现 latest-wins；CQ-12 已由 `ProTable` 卸载时清理防抖定时器修复。CQ-16 仍为已知缺口（users/orders 无排序入口），未在本轮修复。
 
 ### 4.2 P0/P1 重点修复方案
 
@@ -324,7 +330,7 @@ watch(
 
 #### CQ-08 勾选状态（P1）
 
-> 进度（2026-11-30）：CQ-08 已修复（`search` 清空勾选 + 单删移除 key），回归用例见 T05 / [T11](tasks/T11-cq08-delete-selection.md)。
+> 进度（2026-11-30）：CQ-08 已修复（`search` 清空勾选 + 单删移除 key），回归用例见 T05 / T11。
 
 - 单删成功后：从 `selectedRowKeys` 中移除该 key。
 - 查询条件变化时：默认清空勾选；如确实需要保留，提供 `preserveSelectionOnSearch` 显式开关。
@@ -395,6 +401,8 @@ async function run() {
 
 ## 六、可改进的功能点
 
+> 本节为 2026-11-24 初次检查快照；FT-02 导入/导出仍为占位提示，其余项按后续迭代推进。
+
 | 编号  | 方向              | 现状与缺口                                                                                       | 建议                                                                            | 优先级 |
 | ----- | ----------------- | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------- | ------ |
 | FT-01 | 认证与登录        | 只有占位用户菜单，没有登录页、token 刷新、路由守卫                                               | 增加 `/login` 免壳路由、auth store、401 跳转、登出清理；与后端权限码对齐        | P1     |
@@ -443,22 +451,26 @@ async function run() {
 
 ## 八、工程化问题
 
-| 编号   | 位置                                                                                                      | 问题与影响                                                                                                                                                                                                | 严重度 | 优先级 |
-| ------ | --------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ |
-| ENG-01 | `package.json:15-25`、仓库文件清单                                                                        | 没有任何测试脚本、测试框架或测试文件；`useCrudTable`、`useTabs`、`uploadValue`、`fields` 映射、mock 路由、模型 CRUD 全链路都没有回归保护。                                                                | 高     | P1     |
-| ENG-02 | 仓库根目录                                                                                                | 没有 CI 配置（无 `.github/workflows`）；lint、type-check、format:check、build 只靠本地钩子，PR 阶段没有统一门禁。                                                                                         | 高     | P1     |
-| ENG-03 | `tsconfig.node.json:1-23`                                                                                 | 该工程没有 `strict: true`，也没有继承严格基础配置；`mock/` 和 `vite.config.ts` 处于非严格类型检查下，容易漏掉 null/undefined 错误。                                                                       | 中     | P1     |
-| ENG-04 | `vite.config.ts:65`、`package.json:19`                                                                    | mock 只挂 dev server，`npm run preview` 无法使用；预览构建后所有请求 404/失败，容易误判为构建问题。                                                                                                       | 中     | P1     |
-| ENG-05 | `package.json:26-36`、`src/components/pro-table/ProTable.vue:90` 等                                       | `@antdv-next/icons` 被 4 个文件直接导入，但未在 `dependencies` 声明，只靠 `antdv-next` 的传递依赖；上游升级或提升策略变化时构建会断。                                                                     | 中     | P1     |
-| ENG-06 | 构建输出、`vite.config.ts:50-68`                                                                          | 最大 chunk 682 kB（gzip 177 kB），`vue-i18n` 325 kB，`table` 329 kB；没有 manualChunks、按需语言包或体积预算，首屏成本偏高。                                                                              | 中     | P2     |
-| ENG-07 | `src/api/http.ts:39-42`、`src/components/pro-controls/FormUpload.vue:100`                                 | API baseURL 和上传地址硬编码为 `/api` / `/api/files`，没有 `.env.example` 或环境配置；多环境部署要改源码。                                                                                                | 中     | P2     |
-| ENG-08 | `src/main.ts:12-17`                                                                                       | 没有 `app.config.errorHandler`、`window.onerror` / `unhandledrejection` 兜底，也没有错误上报；生产环境只能靠控制台。                                                                                      | 中     | P2     |
-| ENG-09 | `docs/model-form-file.md:83-101,156-166`、`docs/model-form-linkage.md:170-186`、`src/models/types.ts:191` | 文档与实现已经漂移：`prefixed` 模式声称支持 `baseURL`，实际没有；文档说 `kind:'file'` 不参与表格展示，实际 ModelCellValue 已渲染；联动文档仍写「待实现」；`view` 权限注释写「待实现」，实际已接详情弹窗。 | 中     | P2     |
-| ENG-10 | `package.json:60-66`                                                                                      | `lint-staged` 的 `*.vue` 同时命中两条规则，Prettier 可能执行两次；无 `packageManager` 字段，Node/npm 版本复现性不足；`browserslist` 与 Vite 构建 target 没有显式对齐。                                    | 低     | P3     |
-| ENG-11 | 仓库                                                                                                      | 没有 `npm audit` / Dependabot / Renovate 等依赖安全扫描；锁文件使用镜像源，供应链风险缺少持续监控。                                                                                                       | 中     | P2     |
-| ENG-12 | 仓库                                                                                                      | 没有可访问性、视觉回归或 E2E 检查；中后台关键路径（登录、CRUD、上传、权限）没有端到端保障。                                                                                                               | 中     | P2     |
+> 本节为 2026-11-24 初次检查快照；ENG-01/02/05/09/12 的状态更新见 §8.1 末尾注记。
+
+| 编号   | 位置                                                                         | 问题与影响                                                                                                                                                             | 严重度 | 优先级 |
+| ------ | ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ | ------ |
+| ENG-01 | `package.json:15-25`、仓库文件清单                                           | 没有任何测试脚本、测试框架或测试文件；`useCrudTable`、`useTabs`、`uploadValue`、`fields` 映射、mock 路由、模型 CRUD 全链路都没有回归保护。                             | 高     | P1     |
+| ENG-02 | 仓库根目录                                                                   | 没有 CI 配置（无 `.github/workflows`）；lint、type-check、format:check、build 只靠本地钩子，PR 阶段没有统一门禁。                                                      | 高     | P1     |
+| ENG-03 | `tsconfig.node.json:1-23`                                                    | 该工程没有 `strict: true`，也没有继承严格基础配置；`mock/` 和 `vite.config.ts` 处于非严格类型检查下，容易漏掉 null/undefined 错误。                                    | 中     | P1     |
+| ENG-04 | `vite.config.ts:65`、`package.json:19`                                       | mock 只挂 dev server，`npm run preview` 无法使用；预览构建后所有请求 404/失败，容易误判为构建问题。                                                                    | 中     | P1     |
+| ENG-05 | `package.json:26-36`、`src/components/pro-table/ProTable.vue:90` 等          | `@antdv-next/icons` 被 4 个文件直接导入，但未在 `dependencies` 声明，只靠 `antdv-next` 的传递依赖；上游升级或提升策略变化时构建会断。                                  | 中     | P1     |
+| ENG-06 | 构建输出、`vite.config.ts:50-68`                                             | 最大 chunk 682 kB（gzip 177 kB），`vue-i18n` 325 kB，`table` 329 kB；没有 manualChunks、按需语言包或体积预算，首屏成本偏高。                                           | 中     | P2     |
+| ENG-07 | `src/api/http.ts:39-42`、`src/components/pro-controls/FormUpload.vue:100`    | API baseURL 和上传地址硬编码为 `/api` / `/api/files`，没有 `.env.example` 或环境配置；多环境部署要改源码。                                                             | 中     | P2     |
+| ENG-08 | `src/main.ts:12-17`                                                          | 没有 `app.config.errorHandler`、`window.onerror` / `unhandledrejection` 兜底，也没有错误上报；生产环境只能靠控制台。                                                   | 中     | P2     |
+| ENG-09 | 已关闭（原 `docs/model-form-file.md` / `docs/model-form-linkage.md` 已移除） | 文档与实现漂移问题随文档清理关闭；`view` 权限注释已同步为「详情弹窗已实现」，文件字段实现以 `src/components/pro-controls/` 与 README 为准。                            | 中     | 已关闭 |
+| ENG-10 | `package.json:60-66`                                                         | `lint-staged` 的 `*.vue` 同时命中两条规则，Prettier 可能执行两次；无 `packageManager` 字段，Node/npm 版本复现性不足；`browserslist` 与 Vite 构建 target 没有显式对齐。 | 低     | P3     |
+| ENG-11 | 仓库                                                                         | 没有 `npm audit` / Dependabot / Renovate 等依赖安全扫描；锁文件使用镜像源，供应链风险缺少持续监控。                                                                    | 中     | P2     |
+| ENG-12 | 仓库                                                                         | 没有可访问性、视觉回归或 E2E 检查；中后台关键路径（登录、CRUD、上传、权限）没有端到端保障。                                                                            | 中     | P2     |
 
 ### 8.1 最小工程化落地方案
+
+> 以下为 2026-11-24 初次检查时的建议方案；当前已按 [测试体系建设路线图](./test-strategy-roadmap-2026-11-30.md) 落地，保留作历史参考。
 
 #### 测试分层建议
 
@@ -469,7 +481,9 @@ async function run() {
 | Mock 路由集成   | Vitest + 直接调用 handler 或启动 server | 数组查询、分页、批删、只读表 405、上传下载                                             |
 | E2E             | Playwright                              | 登录（接入后）、列表查询、编辑清空、上传、批量删除、语言/主题切换                      |
 
-> 进度（2026-12-01，T19）：E2E 仍未接入，ENG-12 保持打开；经决策**暂不接入 Playwright**，保留 `tests/e2e/` 占位到 T22 前重评，批次 B/C 不扩 E2E。
+> 进度（2026-12-02）：E2E 已接入 Playwright（T22 前置），`users` / `orders` 两条链路为真实浏览器用例；ENG-12 的“无 E2E”部分已关闭，可访问性 / 视觉回归仍为后续项。
+>
+> 进度（2026-12-02）：ENG-01 / ENG-02 / ENG-05 已关闭——已建立 Vitest 四层测试体系与 CI 六 job 门禁；`@antdv-next/icons` 已列入 `dependencies`。ENG-09 涉及的 `docs/model-form-*.md` 已移除，源码注释与当前实现同步，条目关闭。
 
 建议先写 6 个高杠杆用例：
 
@@ -544,6 +558,8 @@ VITE_UPLOAD_URL=/api/files
 
 ## 九、实施路线图
 
+> 以下为 2026-11-24 初次检查时的建议路线图；实际执行以 [测试体系建设路线图](./test-strategy-roadmap-2026-11-30.md) 与 [测试阶段总结](./archive/phase-summaries/test-phase-2026-11.md) 为准。
+
 ### 阶段 0：阻断性修复（P0）
 
 - CQ-01：数组查询参数序列化。
@@ -578,6 +594,8 @@ VITE_UPLOAD_URL=/api/files
 - 清理死代码、统一图标库、补充更细的可访问性与视觉回归。
 
 ## 十、回归验证清单
+
+> 以下为初次检查时的回归清单，当前由 `tests/` 分层用例持续覆盖；未勾选不代表待办项，仅保留原始记录。
 
 修复后建议按以下清单回归：
 
