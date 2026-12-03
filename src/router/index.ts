@@ -17,7 +17,6 @@ const router = createRouter({
     {
       path: '/',
       component: () => import('@/c/layout/AdminLayout.vue'),
-      meta: { requiresAuth: true },
       children: [
         {
           path: '',

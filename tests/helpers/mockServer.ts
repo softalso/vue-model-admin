@@ -35,6 +35,10 @@ export interface MockServer {
 export interface MockServerOptions {
   /** 是否开启业务接口 Bearer 校验（默认关闭，认证契约用例显式开启） */
   auth?: boolean
+  /** access token 有效期（秒），仅认证过期用例需要覆盖 */
+  accessTtl?: number
+  /** refresh token 有效期（秒），仅认证过期用例需要覆盖 */
+  refreshTtl?: number
 }
 
 /** 启动真实 mock 路由；返回地址与清理函数 */
@@ -44,10 +48,14 @@ export async function startMockServer(options: MockServerOptions = {}): Promise<
     dataDir: process.env.MOCK_DATA_DIR,
     delay: process.env.MOCK_DELAY,
     auth: process.env.MOCK_AUTH,
+    accessTtl: process.env.MOCK_ACCESS_TTL,
+    refreshTtl: process.env.MOCK_REFRESH_TTL,
   }
   process.env.MOCK_DATA_DIR = dataDir
   process.env.MOCK_DELAY = '0'
   process.env.MOCK_AUTH = options.auth ? '1' : '0'
+  setOptionalEnv('MOCK_ACCESS_TTL', options.accessTtl)
+  setOptionalEnv('MOCK_REFRESH_TTL', options.refreshTtl)
 
   let handleRequest: typeof import('../../mock/routes.ts').handleRequest
   let actualDataDir: string
@@ -110,6 +118,8 @@ export async function startMockServer(options: MockServerOptions = {}): Promise<
     restoreEnv('MOCK_DATA_DIR', previous.dataDir)
     restoreEnv('MOCK_DELAY', previous.delay)
     restoreEnv('MOCK_AUTH', previous.auth)
+    restoreEnv('MOCK_ACCESS_TTL', previous.accessTtl)
+    restoreEnv('MOCK_REFRESH_TTL', previous.refreshTtl)
   }
 }
 
@@ -132,8 +142,17 @@ function close(server: Server): Promise<void> {
   })
 }
 
+/** 可选数值环境变量：未传时删除，避免继承外部值影响用例 */
+function setOptionalEnv(
+  key: 'MOCK_ACCESS_TTL' | 'MOCK_REFRESH_TTL',
+  value: number | undefined,
+): void {
+  if (value === undefined) delete process.env[key]
+  else process.env[key] = String(value)
+}
+
 function restoreEnv(
-  key: 'MOCK_DATA_DIR' | 'MOCK_DELAY' | 'MOCK_AUTH',
+  key: 'MOCK_DATA_DIR' | 'MOCK_DELAY' | 'MOCK_AUTH' | 'MOCK_ACCESS_TTL' | 'MOCK_REFRESH_TTL',
   value: string | undefined,
 ): void {
   if (value === undefined) delete process.env[key]

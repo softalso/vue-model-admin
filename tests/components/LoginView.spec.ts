@@ -52,6 +52,9 @@ describe('LoginView', () => {
     expect(wrapper.get('h2').text()).toBe('欢迎回来')
     expect(wrapper.get('input[name="username"]').element).toBeInstanceOf(HTMLInputElement)
     expect(wrapper.get('input[name="password"]').attributes('type')).toBe('password')
+    // 不预填任何账号密码，避免"记住密码"式的密码回显
+    expect((wrapper.get('input[name="username"]').element as HTMLInputElement).value).toBe('')
+    expect((wrapper.get('input[name="password"]').element as HTMLInputElement).value).toBe('')
     // antd Button 会在两个汉字间插入空格（登 录）
     expect(wrapper.get('button[type="submit"]').text()).toMatch(/登\s*录/)
   })
@@ -91,6 +94,8 @@ describe('LoginView', () => {
     const { wrapper, router, auth } = await mountLogin()
     vi.spyOn(auth, 'login').mockRejectedValue(new Error('用户名或密码错误'))
 
+    await wrapper.get('input[name="username"]').setValue('admin')
+    await wrapper.get('input[name="password"]').setValue('wrong-password')
     await wrapper.get('form').trigger('submit')
 
     await vi.waitFor(() =>

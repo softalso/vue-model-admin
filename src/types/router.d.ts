@@ -4,9 +4,7 @@ declare module 'vue-router' {
   interface RouteMeta {
     /** i18n 标题键（菜单 / 面包屑 / 文档标题） */
     titleKey?: string
-    /** 无需登录即可访问（如登录页） */
+    /** 公开路由白名单；未声明时一律要求登录（fail-closed） */
     public?: boolean
-    /** 需要登录后访问（父路由声明后子路由继承） */
-    requiresAuth?: boolean
   }
 }

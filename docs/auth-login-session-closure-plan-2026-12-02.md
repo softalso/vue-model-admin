@@ -357,3 +357,15 @@ pnpm run build
 - `tests/e2e/users.crud.spec.ts` / `orders.crud.spec.ts`：改为先登录再进入业务页。
 - `scripts/e2e-server.mjs`：显式设置 `MOCK_AUTH=1`，覆盖真实 Bearer 校验。
 - `README.md`：更新后台壳层描述、快速开始，并新增「登录与会话」章节与安全边界说明。
+
+## 十二、收尾修正（2026-12-03）
+
+评审后按下述约定收尾：
+
+- 登录表单不再预填账号密码（演示账号仅保留提示文案），组件/E2E 用例改为显式填写。
+- Mock 登录参数缺失返回 400；认证契约新增缺参用例。
+- `redirect` 校验额外拒绝反斜杠，防止 `/\evil.com` 类开放重定向。
+- 移除未被守卫消费的 `meta.requiresAuth`：仅保留 `public` 白名单，守卫明确为 fail-closed（除显式 public 外一律要求登录）。
+- 新增自动化：E2E 刷新页面保持登录态、登录后访问未知路径显示 404；集成用例覆盖 access token 过期（`MOCK_ACCESS_TTL=1`）后 refresh 可继续访问。
+- 登录页示例「测试文件」更新为 60。
+- §5.1 中 `authStorage` 的 API 名以实现为准：`getAccessToken` / `getRefreshToken` / `saveTokens` / `clearTokens`。

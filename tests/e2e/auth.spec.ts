@@ -24,11 +24,33 @@ test.describe('认证流程', () => {
 
   test('错误密码显示内联提示', async ({ page }) => {
     await page.goto('/login')
+    await page.getByLabel('用户名').fill('admin')
     await page.getByLabel('密码').fill('wrong-password')
     await page.getByRole('button', { name: /登\s*录/ }).click()
 
     await expect(page.getByRole('alert')).toContainText('用户名或密码错误')
     await expect(page).toHaveURL(/\/login/)
+  })
+
+  test('刷新页面后保持登录态', async ({ page }) => {
+    await login(page)
+    await page.goto('/models/users')
+    await expect(page.locator('tr[data-row-key]').first()).toBeVisible()
+
+    await page.reload()
+
+    await expect(page).toHaveURL(/\/models\/users$/)
+    await expect(page.getByRole('button', { name: '用户菜单' })).toBeVisible()
+    await expect(page.locator('tr[data-row-key]').first()).toBeVisible()
+  })
+
+  test('登录后访问未知路径显示 404', async ({ page }) => {
+    await login(page)
+    await page.goto('/not-exists-page')
+
+    await expect(page.getByText('404')).toBeVisible()
+    await expect(page.getByRole('heading', { name: '页面不存在' })).toBeVisible()
+    await expect(page.getByRole('button', { name: '返回首页' })).toBeVisible()
   })
 
   test('登录后显示当前用户并可退出', async ({ page }) => {

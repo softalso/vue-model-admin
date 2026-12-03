@@ -74,6 +74,11 @@ describe('登录', () => {
       message: '用户名或密码错误',
     })
   })
+
+  it('缺少用户名或密码返回 400', async () => {
+    await expect(login('', 'admin123')).rejects.toMatchObject({ status: 400 })
+    await expect(login('admin', '')).rejects.toMatchObject({ status: 400 })
+  })
 })
 
 describe('接口鉴权', () => {

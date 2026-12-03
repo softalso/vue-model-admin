@@ -30,8 +30,7 @@
 
 <script setup lang="ts">
 // t 由 unplugin-auto-import 自动导入
-import { useMessage } from 'antdv-next'
-
+import { useApp } from '@/composables/app'
 import { useAuthStore } from '@/stores/auth'
 
 defineOptions({
@@ -41,8 +40,7 @@ defineOptions({
 const { t } = useI18n()
 const router = useRouter()
 const auth = useAuthStore()
-// 基于 BaseConfig 的 <a-app> 上下文取 message 实例（组件环境推荐用法）
-const [message] = useMessage()
+const { message } = useApp()
 
 const displayName = computed(
   () => auth.user?.name || auth.user?.username || t('common.userMenu.guest'),

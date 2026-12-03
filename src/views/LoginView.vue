@@ -126,7 +126,7 @@
               <strong
                 class="block text-lg text-(--brand-text) transition-colors duration-300 font-semibold"
               >
-                59
+                60
               </strong>
               <span class="text-xs tracking-wider">{{ t('auth.statTests') }}</span>
             </div>
@@ -346,7 +346,7 @@ const auth = useAuthStore()
 const { isDark } = useDarkMode()
 const { captureOrigin, switchThemeWithSpotlight } = useSpotlight()
 
-const form = reactive({ username: 'admin', password: 'admin123' })
+const form = reactive({ username: '', password: '' })
 const error = ref('')
 const submitting = ref(false)
 const isLoading = computed(() => submitting.value || auth.loading)
@@ -358,10 +358,11 @@ const rules = computed<Record<'username' | 'password', Rule[]>>(() => ({
   password: [{ required: true, message: t('auth.passwordRequired'), trigger: 'blur' }],
 }))
 
-/** 只接受站内单斜杠路径，避免开放重定向 */
+/** 只接受站内单斜杠路径：拒绝协议相对 // 与反斜杠（部分解析器会归一为 //），避免开放重定向 */
 function redirectTarget(): string {
   const raw = route.query.redirect
-  if (typeof raw !== 'string' || !raw.startsWith('/') || raw.startsWith('//')) return '/'
+  if (typeof raw !== 'string' || !raw.startsWith('/')) return '/'
+  if (raw.startsWith('//') || raw.includes('\\')) return '/'
   return raw
 }
 

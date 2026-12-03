@@ -33,7 +33,6 @@ function makeRouter(): Router {
       {
         path: '/',
         component: Stub,
-        meta: { requiresAuth: true },
         children: [{ path: 'models/users', name: 'model-users', component: Stub }],
       },
     ],

@@ -174,6 +174,12 @@ async function handleLogin(req: IncomingMessage, res: ServerResponse): Promise<v
   const body = await readJson(req)
   const username = typeof body.username === 'string' ? body.username.trim() : ''
   const password = typeof body.password === 'string' ? body.password : ''
+
+  if (!username || !password) {
+    send(res, 400, { code: 400, message: '用户名和密码不能为空' })
+    return
+  }
+
   const account = ACCOUNTS.find((item) => item.user.username === username)
 
   if (!account || account.password !== password) {
