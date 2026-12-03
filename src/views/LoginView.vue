@@ -334,9 +334,6 @@
 
 <script setup lang="ts">
 import type { Rule } from 'antdv-next'
-import { computed, reactive, ref } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRoute, useRouter } from 'vue-router'
 
 import { useSpotlight } from '@/composables/spotlight'
 import { useDarkMode } from '@/composables/theme'
@@ -703,6 +700,7 @@ async function onSubmit(): Promise<void> {
 
 .login-alert {
   margin-top: 20px;
+  margin-bottom: 20px;
   border: 1px solid var(--danger-border);
   border-radius: 11px;
   background: var(--danger-soft);

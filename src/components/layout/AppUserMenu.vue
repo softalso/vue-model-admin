@@ -32,10 +32,6 @@
 // t 由 unplugin-auto-import 自动导入
 import { useMessage } from 'antdv-next'
 
-import { computed } from 'vue'
-import { useI18n } from 'vue-i18n'
-import { useRouter } from 'vue-router'
-
 import { useAuthStore } from '@/stores/auth'
 
 defineOptions({

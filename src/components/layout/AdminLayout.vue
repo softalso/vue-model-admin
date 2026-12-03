@@ -64,7 +64,7 @@
             <a-segmented
               :value="darkMode"
               :options="themeModeOptions"
-              size="small"
+              size="medium"
               :aria-label="t('common.themeLabel')"
               @change="onThemeChange"
             />
@@ -72,7 +72,7 @@
           <a-select
             :value="locale"
             :options="localeOptions"
-            size="small"
+            size="medium"
             class="w-24"
             :aria-label="t('common.langLabel')"
             @change="onLocaleChange"
@@ -103,6 +103,7 @@ import AppLogo from './AppLogo.vue'
 import AppTabs from './AppTabs.vue'
 import AppUserMenu from './AppUserMenu.vue'
 import { useAppMenu } from './useMenu'
+import { SunOutlined, MoonOutlined, SettingOutlined } from '@antdv-next/icons'
 
 defineOptions({
   name: 'AdminLayout',
@@ -139,9 +140,9 @@ const localeOptions = [
 ]
 
 const themeModeOptions = computed(() => [
-  { label: t('common.light'), value: 'light' },
-  { label: t('common.dark'), value: 'dark' },
-  { label: t('common.auto'), value: 'auto' },
+  { label: t('common.light'), value: 'light', icon: h(SunOutlined) },
+  { label: t('common.dark'), value: 'dark', icon: h(MoonOutlined) },
+  { label: t('common.auto'), value: 'auto', icon: h(SettingOutlined) },
 ])
 
 /** 统一在 Menu 上处理点击，仅对路由路径 key 跳转（分组/子菜单 key 不会进入） */
