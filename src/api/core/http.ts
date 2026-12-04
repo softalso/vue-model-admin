@@ -24,6 +24,13 @@ export interface HttpClient {
   request: <T = unknown>(options: RequestOptions) => Promise<T>
 }
 
+export interface HttpClientHooks {
+  /** 401 时尝试续期；返回 true 表示已拿到新 token，可重放一次 */
+  refresh?: () => Promise<boolean>
+  /** 续期失败或重放仍 401 时通知（清理会话、跳登录） */
+  onSessionExpired?: () => void
+}
+
 /** 幂等方法才默认重试（写请求需显式声明次数或幂等键） */
 function isIdempotent(method: HttpMethod): boolean {
   return method === 'GET' || method === 'HEAD' || method === 'OPTIONS'
@@ -37,7 +44,7 @@ function createTraceId(): string {
 }
 
 /** 创建传输层基座（同一后端只建一个；不同 baseURL/鉴权才需要第二个实例） */
-export function createHttp(baseConfig: ApiConfig): HttpClient {
+export function createHttp(baseConfig: ApiConfig, hooks: HttpClientHooks = {}): HttpClient {
   const instance = axios.create({
     baseURL: baseConfig.baseURL,
     timeout: baseConfig.timeout,
@@ -149,25 +156,47 @@ export function createHttp(baseConfig: ApiConfig): HttpClient {
       ? resolveRetries(options.retry ?? (isIdempotent(method) ? true : false))
       : 0
 
-    try {
-      // 4) 执行 + 重试：错误先归一为 ApiError，重试层只认瞬时故障
-      let response: AxiosResponse<unknown>
-      try {
-        response = await withRetry(
-          async () => {
-            try {
-              return await instance.request(axiosConfig)
-            } catch (error) {
-              throw toApiError(error)
+    // 4) 执行 + 重试 + 401 续期：错误先归一为 ApiError，重试层只认瞬时故障
+    async function executeRequest(): Promise<AxiosResponse<unknown>> {
+      let authAttempted = false
+      for (;;) {
+        try {
+          return await withRetry(
+            async () => {
+              try {
+                return await instance.request(axiosConfig)
+              } catch (error) {
+                throw toApiError(error)
+              }
+            },
+            { retries },
+          )
+        } catch (error) {
+          const apiError = toApiError(error)
+
+          // 首次 401 先静默续期；成功后用同一 config 重放，拦截器会读取新 token。
+          if (apiError.status === 401 && !options.skipAuthRefresh && hooks.refresh) {
+            if (!authAttempted) {
+              authAttempted = true
+              let refreshed = false
+              try {
+                refreshed = await hooks.refresh()
+              } catch {
+                refreshed = false
+              }
+              if (refreshed) continue
             }
-          },
-          { retries },
-        )
-      } catch (error) {
-        const apiError = toApiError(error)
-        notifyError(apiError, options.silent)
-        throw apiError
+            hooks.onSessionExpired?.()
+          }
+
+          notifyError(apiError, options.silent)
+          throw apiError
+        }
       }
+    }
+
+    try {
+      const response = await executeRequest()
 
       // 5) 逃生口：完整 AxiosResponse
       if (options.raw) return response as T

@@ -80,7 +80,7 @@ export interface UseModelCrudReturn {
   openDetail: (record: Record<string, unknown>) => void
   /** 提交：组装 payload → api → 提示 → 关闭 → 刷新（校验已由 Modal 完成） */
   submitForm: () => Promise<void>
-  /** 默认折叠列（hidden 字段），页面可接管初始态 */
+  /** schema 默认折叠列（hidden 字段）；作为列显隐的初始值，用户记忆优先 */
   hiddenKeys: Ref<string[]>
   // ---- 删除 / 批量删除（默认流程，页面可整体替换）----
   confirmDelete: (record: Record<string, unknown>) => void

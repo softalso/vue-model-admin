@@ -119,6 +119,109 @@ describe('ProTable 列显隐', () => {
   })
 })
 
+describe('ProTable 列显隐种子（T18）', () => {
+  /** 无记忆时使用 defaultHiddenKeys 作为初始隐藏集 */
+  it('无记忆时 defaultHiddenKeys 生效，且不主动写盘', async () => {
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+
+    expect(headerCount(wrapper)).toBe(2)
+    expect(window.localStorage.getItem(DEFAULT_STORAGE_KEY)).toBeNull()
+
+    wrapper.unmount()
+  })
+
+  it('本地记忆优先于 defaultHiddenKeys', async () => {
+    seedHiddenKeys(DEFAULT_STORAGE_KEY, ['status'])
+
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+    const titles = wrapper.findAll('thead th').map((th) => th.text())
+    expect(titles).toEqual(['ID', 'Name'])
+
+    wrapper.unmount()
+  })
+
+  it('固定列即使出现在记忆中也不隐藏', async () => {
+    seedHiddenKeys(DEFAULT_STORAGE_KEY, ['name'])
+
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { fixedKeys: ['name'] },
+    })
+
+    expect(headerCount(wrapper)).toBe(3)
+
+    wrapper.unmount()
+  })
+
+  it('记忆中的未知列 key 不影响渲染', async () => {
+    seedHiddenKeys(DEFAULT_STORAGE_KEY, ['ghost'])
+
+    const wrapper = await mountTable({})
+
+    expect(headerCount(wrapper)).toBe(3)
+
+    wrapper.unmount()
+  })
+
+  it('记忆损坏时回退 defaultHiddenKeys，不抛错', async () => {
+    window.localStorage.setItem(DEFAULT_STORAGE_KEY, '{broken-json')
+
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+
+    expect(headerCount(wrapper)).toBe(2)
+
+    wrapper.unmount()
+  })
+
+  it('用户切换后写盘，重新挂载仍保持（CQ-04 主链路）', async () => {
+    const first = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+    expect(headerCount(first)).toBe(2)
+
+    // 驱动面板同一个 setter：只勾选 ID / Name，即隐藏 status
+    ;(first.vm as unknown as { $: { setupState: Record<string, unknown> } }).$.setupState[
+      'visibleColumnKeys'
+    ] = ['id', 'name']
+    await nextTick()
+    // 等防抖写盘窗口结束
+    await new Promise((resolve) => setTimeout(resolve, 250))
+
+    expect(window.localStorage.getItem(DEFAULT_STORAGE_KEY)).toContain('status')
+    first.unmount()
+
+    // 换一个默认集重新挂载，仍应按记忆隐藏 status
+    const second = await mountTable({})
+    expect(headerCount(second)).toBe(2)
+    second.unmount()
+  })
+
+  it('reset 回到 defaultHiddenKeys 并清除本地记忆', async () => {
+    seedHiddenKeys(DEFAULT_STORAGE_KEY, ['status'])
+
+    const wrapper = await mountTable({
+      columnVisibilitySettings: { defaultHiddenKeys: ['name'] },
+    })
+    expect(headerCount(wrapper)).toBe(2)
+
+    wrapper.vm.resetColumnSettings()
+    await nextTick()
+    // 等防抖写盘窗口结束，确认重置后不残留记忆
+    await new Promise((resolve) => setTimeout(resolve, 250))
+
+    const titles = wrapper.findAll('thead th').map((th) => th.text())
+    expect(titles).toEqual(['ID', 'Status'])
+    expect(window.localStorage.getItem(DEFAULT_STORAGE_KEY)).toBeNull()
+
+    wrapper.unmount()
+  })
+})
+
 describe('ProTable 分页与排序事件', () => {
   it('分页变化上抛 current 与 pageSize', async () => {
     const wrapper = await mountTable({ pagination: { current: 1, pageSize: 10, total: 30 } })

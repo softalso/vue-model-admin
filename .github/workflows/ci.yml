@@ -1,99 +1,115 @@
-# CI 门禁：任意分支 push 与 PR 时跑全量检查，任一环节失败即判定失败。
+# CI 门禁（T17）：所有检查项都是 blocking，任一失败即不可合并。
 #
 # 说明：
-# - 触发范围覆盖所有分支：功能分支直接推送也要有结果，否则检查形同虚设；
+# - push 只在 main / dev 触发，用于验证合并结果；功能分支由 PR 触发，避免同一个提交
+#   同时跑 push 与 PR 两条完整流水线；
+# - workflow_dispatch 允许在 Actions 页面手动补跑任意分支；
 # - pnpm 版本由 package.json 的 packageManager 字段决定，这里无需重复声明；
 # - 依赖安装使用 --frozen-lockfile，锁文件与 package.json 不一致时直接失败，
 #   避免 CI 装出一份与本地不同的依赖树；
-# - 检查顺序按耗时递增：类型 → 规范 → 单测 → 构建，最快暴露问题。
+# - 拆成多个 job 是为了让分支保护能按名字要求独立检查项：
+#   type-check / lint（含格式检查）/ test / coverage / build / hygiene；
+# - test 与 coverage 分开：test 只判定用例通过率（并产出 JUnit），
+#   coverage 判定阈值与 diff 覆盖率，失败时能直接定位是「用例挂了」还是「覆盖不够」。
+#   两者并行执行，各自加载缓存，整体耗时仍受最长链路约束。
 name: CI
 
 on:
   push:
-    branches: ['**']
+    branches:
+      - main
+      - dev
   pull_request:
   # 允许在 Actions 页面手动触发，便于排查或补跑
   workflow_dispatch:
 
 # 同一分支的新提交会取消上一次仍在跑的检查。
-# PR 事件与分支 push 的 ref 不同，用 head_ref 归并到同一组，避免同一份代码跑两遍。
+# push 用 ref、PR 用 head_ref，分组必须保持不同：若把两者合并到同一组，
+# 先启动的一方会被 cancel，而 cancelled 的 required check 会阻塞 PR 合并。
 concurrency:
   group: ci-${{ github.head_ref || github.ref }}
   cancel-in-progress: true
 
 jobs:
-  checks:
-    name: 类型 / 规范 / 单测 / 构建
+  # 只跑纯 Node 脚本，不装依赖
+  hygiene:
+    name: hygiene
     runs-on: ubuntu-latest
     steps:
       - name: 检出代码
         uses: actions/checkout@v5
+      # 本 job 只跑 Node 脚本，不装依赖。setup-node v5 的 package-manager-cache
+      # 默认 true：只要 package.json 有 packageManager 字段就会自动启用 pnpm 缓存，
+      # 未安装 pnpm 时直接报「Unable to locate executable file: pnpm」。
+      # 这里显式关闭自动缓存，也不装 pnpm。
+      - name: 安装 Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # 拦截 it.only 与无追踪编号的 skip/fails/todo，避免用例被静默跳过
+      - name: 测试卫生检查
+        run: node scripts/check-test-hygiene.mjs
 
+  type-check:
+    name: type-check
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
       # 必须先于 setup-node：下面的 cache: pnpm 依赖已安装的 pnpm
       - name: 安装 pnpm
         uses: pnpm/action-setup@v5
-
       - name: 安装 Node
         uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: pnpm
-
       - name: 安装依赖
         run: pnpm install --frozen-lockfile
-
       - name: 类型检查
         run: pnpm run type-check
 
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v5
+      - name: 安装 Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
       - name: 代码规范
         run: pnpm run lint
+      # ESLint 通过 skipFormatting 关闭了格式规则，格式只靠本地 pre-commit 兜底；
+      # 这里显式检查，避免 --no-verify 或网页编辑造成的格式漂移绕过门禁。
+      - name: 格式检查
+        run: pnpm run format:check
 
-      # T07：拦截 it.only 与无追踪编号的 skip/fails/todo，避免用例被静默跳过。
-      # 纯 Node 脚本，毫秒级完成，放在测试前先暴露问题。
-      - name: 测试卫生检查
-        run: node scripts/check-test-hygiene.mjs
-
-      # 阶段 0：覆盖率阈值不达标只告警（warn-only），由 T17 转 blocking。
-      # 真实用例失败仍由下一步凭 JUnit 结果阻断，避免 warn-only 把测试失败一起放行。
-      # 直接用 pnpm exec 调 vitest，且用 --outputFile.junit 点号写法：
-      # 规避 `pnpm run xxx -- 参数` 透传在不同 pnpm 版本/平台上的差异，
-      # 以及多 reporter 下字符串 outputFile 归属不明的问题。
-      - name: 单元测试与覆盖率（warn-only）
-        id: tests
-        continue-on-error: true
-        run: pnpm exec vitest run --coverage --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
-
-      - name: 报告产物自检
-        if: always()
-        run: |
-          echo "workspace: $(pwd)"
-          ls -la reports || true
-          if [ ! -s reports/junit.xml ]; then
-            echo "::warning::未生成 reports/junit.xml，junit artifact 将缺失"
-          fi
-
-      - name: 用例失败阻断
-        if: steps.tests.outcome == 'failure'
-        run: |
-          if [ ! -f reports/junit.xml ]; then
-            echo "::error::未生成 JUnit 报告，测试执行异常"
-            exit 1
-          fi
-          if grep -Eq 'failures="[1-9][0-9]*"|errors="[1-9][0-9]*"' reports/junit.xml; then
-            echo "::error::存在失败用例，阻断合并"
-            exit 1
-          fi
-          echo "仅覆盖率阈值未达标：warn-only 放行（T17 转 blocking）"
-
-      - name: 上传覆盖率报告
-        if: always()
-        uses: actions/upload-artifact@v6
+  test:
+    name: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v5
+      - name: 安装 Node
+        uses: actions/setup-node@v5
         with:
-          name: coverage
-          path: coverage/
-          retention-days: 14
-          if-no-files-found: warn
-
+          node-version: 22
+          cache: pnpm
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+      # 用例通过率要求 100%：vitest 任一用例失败即非零退出，无需额外解析
+      - name: 单元 / 组件 / 集成测试
+        run: pnpm exec vitest run --reporter=default --reporter=junit --outputFile.junit=reports/junit.xml
       - name: 上传 JUnit 报告
         if: always()
         uses: actions/upload-artifact@v6
@@ -103,5 +119,65 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
+  coverage:
+    name: coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+        with:
+          # diff 覆盖率需要与基线分支比较，必须拿完整历史
+          fetch-depth: 0
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v5
+      - name: 安装 Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+      # 全局阈值 G0 - 2 与分目录阈值都在 vitest.config.ts 中，不达标即非零退出
+      - name: 覆盖率阈值
+        run: pnpm exec vitest run --coverage --reporter=dot
+      # 新增 / 修改代码的行覆盖不低于 80%
+      - name: diff 覆盖率
+        shell: bash
+        run: |
+          BASE="${{ github.base_ref }}"
+          if [ -n "$BASE" ]; then
+            BASE="origin/$BASE"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+          # 新分支首次推送时 before 全为 0，退回默认分支
+          if [ -z "$BASE" ] || [[ "$BASE" =~ ^0+$ ]]; then
+            BASE="origin/${{ github.event.repository.default_branch }}"
+          fi
+          node scripts/check-diff-coverage.mjs --base="$BASE"
+      - name: 上传覆盖率报告
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: coverage
+          path: coverage/
+          retention-days: 14
+          if-no-files-found: warn
+
+  build:
+    name: build
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v5
+      - name: 安装 Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
       - name: 生产构建
         run: pnpm run build

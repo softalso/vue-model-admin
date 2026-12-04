@@ -22,6 +22,8 @@ export default defineConfigWithVueTs(
       '**/coverage/**',
       '**/node_modules/**',
       '**/public/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
       '**/*.d.ts',
     ],
   },

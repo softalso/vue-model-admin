@@ -51,7 +51,7 @@
 4. 需要把组件挂载到 DOM 才能验证（渲染、事件、插槽）吗？→ **组件**
 5. 其余情况 → **单元**
 
-第 4 步之前必须确认「不是因为没有可替换的接缝才被迫挂载组件」；若如此，属于设计问题，先补接缝（见 [T08](./tasks/T08-mock-testability.md)），不要用组件测试掩盖。
+第 4 步之前必须确认「不是因为没有可替换的接缝才被迫挂载组件」；若如此，属于设计问题，先补接缝（见 T08，任务明细见[阶段总结](./archive/phase-summaries/test-phase-2026-11.md)），不要用组件测试掩盖。
 
 ### 2.3 正反例（每层一组）
 
@@ -84,7 +84,9 @@
 | 固定数据工厂      | `tests/fixtures/`             | `users.ts`                                 |
 | 全局补桩 / 清理   | `tests/setup.ts`              | —                                          |
 
-现状（T07 已落地）：上述目录均已建立，`pnpm test:unit` / `test:components` / `test:integration` / `test:e2e` 按层执行。新用例必须落在对应目录，**不得**在 `tests/unit/` 下模拟其他层级。
+现状（T07 已落地）：上述目录均已建立，`pnpm test:unit` / `test:components` / `test:integration` 按层执行。新用例必须落在对应目录，**不得**在 `tests/unit/` 下模拟其他层级。
+
+E2E 执行器（2026-12-01，T22 前置）：`tests/e2e/` 由 Playwright 独立执行（`pnpm test:e2e`），已从 vitest 的 `projects` 中移除，避免两套运行器重复扫描同一目录；数据隔离与定位约定见 [tests/e2e/README.md](../tests/e2e/README.md)。
 
 ### 3.2 文件名
 
@@ -252,7 +254,7 @@ vi.mock('@/composables/app', () => ({
 
 - **【硬性】** 单条用例超过所在层上限视为待优化项，同层总耗时超目标时必须在巡检（阶段 4）中处理。
 - **【硬性】** 单元层目标环境为 `node`；现存的加载期 DOM 依赖豁免（见 §3.4）必须逐条登记，消除后改回 `node`。新增单元用例不得以「写起来方便」为由引入 jsdom。
-- **【建议】** 分层命令（由 [T07](./tasks/T07-test-layering-skeleton.md) 落地）：`pnpm test:unit`、`pnpm test:components`、`pnpm test:integration`、`pnpm test:e2e`；无分层命令时以 `pnpm test:run` 全量执行。
+- **【建议】** 分层命令（由 T07 落地，见[阶段总结](./archive/phase-summaries/test-phase-2026-11.md)）：`pnpm test:unit`、`pnpm test:components`、`pnpm test:integration` 走 vitest；`pnpm test:e2e` 走 Playwright，不进 CI 必过门禁；vitest 全量执行用 `pnpm test:run`。
 
 ---
 
@@ -268,3 +270,101 @@ vi.mock('@/composables/app', () => ({
 
 - 测试文件同样遵守 `CLAUDE.md` 的 TypeScript 与工程纪律（禁止 `any`、ESLint/Prettier 接管格式、提交信息走 Conventional Commits）。
 - `CLAUDE.md` 未覆盖测试分层，测试资产以本文件为准；两者冲突时以 `CLAUDE.md` 为准，并提 PR 修正本文件。
+
+---
+
+## 九、门禁与豁免（T17）
+
+### 9.1 必需检查
+
+[ci.yml](file:///d:/练习工程/vue-model-admin/.github/workflows/ci.yml) 拆成 6 个独立 job，分支保护按名字要求以下检查全部通过，任一失败即不可合并：
+
+| 检查       | 内容                                              | 失败处理 |
+| ---------- | ------------------------------------------------- | -------- |
+| type-check | `pnpm run type-check`                             | 阻断     |
+| lint       | `pnpm run lint` + `pnpm run format:check`         | 阻断     |
+| hygiene    | `node scripts/check-test-hygiene.mjs`             | 阻断     |
+| test       | 单元 / 组件 / 集成用例，通过率 100%，产出 JUnit   | 阻断     |
+| coverage   | 全局与分目录阈值、diff 覆盖率 ≥ 80%，产出覆盖率包 | 阻断     |
+| build      | `pnpm run build`                                  | 阻断     |
+
+`test` 与 `coverage` 分开是为了让失败信息能区分「用例挂了」与「覆盖不够」，两者并行执行，不做前后依赖。
+
+触发方式（2026-12-02）：`push` 只监听 `main` / `dev`，用于验证合并结果；功能分支由 `pull_request` 触发，避免同一提交同时跑 push 与 PR 两条完整流水线；需要补跑任意分支时使用 `workflow_dispatch`。push 与 PR 的并发组保持独立，若合并到同一组，被 cancel 的 required check 会阻塞 PR 合并。
+
+启用状态（2026-12-02）：`dev` 与 `main` 均已开启分支保护并勾选上述六项，`strict = true`（要求分支与基线同步后重跑）；`main` 额外要求 PR 合并并开启「不允许绕过」（`enforce_admins = true`），本地 pre-push 只保留类型检查；`dev` 尚未要求 PR 且管理员可绕过，后续按需补齐。
+
+E2E（Playwright）不在上述六项内：按路线图约定走每日定时 / 合并前手动，失败只告警，不阻断 PR。
+
+### 9.2 覆盖率阈值
+
+以 `vitest.config.ts` 为唯一实现，路线图 §4.5.7 只保留目标值。
+
+| 范围          | 实测（2026-12-01） | 当前阈值 | 抬升目标             |
+| ------------- | ------------------ | -------- | -------------------- |
+| 全局（行）    | 70.04%             | 34.83%   | 按阶段实测逐批抬升   |
+| 全局（语句）  | 68.86%             | 33.02%   | 同上                 |
+| 全局（分支）  | 69.49%             | 40.52%   | 同上                 |
+| 全局（函数）  | 61.17%             | 21.83%   | 同上                 |
+| `api`         | 97.22%             | 95%      | ≥ 85%（已达标）      |
+| `api/core`    | 99.23%             | 97%      | ≥ 85%（已达标）      |
+| `models`      | 100%               | 98%      | ≥ 85%（已达标）      |
+| `composables` | 98.35%             | 96%      | ≥ 85%（已达标）      |
+| `components`  | 56.17%             | 54%      | ≥ 85%（阶段 3 抬升） |
+
+- 阈值统一取「实测值 - 2」，先锁「不下降」；存量低覆盖目录直接设 85% 会让整条门禁长期红灯，抬升必须伴随补测（T19-T21）分批进行。
+- 2026-12-02 复核：T19-T21 完成后全局行 79.6% / 分支 78.18%，`api` 95.34% / `api/core` 99.23% / `models` 100% / `composables` 98.34%；`components` 存量仍低于 90%。实际阈值始终以 `vitest.config.ts` 为准。
+- **【硬性】** 调整阈值需测试基建 owner + 技术负责人双人确认：PR 中给出调整前后的实测数据与影响范围，再改配置。
+
+### 9.3 diff 覆盖率口径
+
+由 [check-diff-coverage.mjs](file:///d:/练习工程/vue-model-admin/scripts/check-diff-coverage.mjs) 执行，只统计本次变更新增 / 修改的可执行行：
+
+- 分母只认 `coverage/coverage-final.json` 登记的可执行行，注释、空行、纯类型行不计；
+- 文件范围与 `coverage.include` 一致（`api` / `composables` / `models` / `components` / `modules` / `stores`）；
+- 忽略 `coverage.exclude` 中的类型与再导出文件（`*.d.ts`、`src/api/types.ts`、`src/api/core/types.ts`、`src/components/**/types.ts`、`src/models/index.ts`）；`src/models/types.ts` 含运行时常量，仍需统计；
+- 新增文件未进入覆盖率报告时，视为全部新增代码未覆盖；
+- 阈值 80%，不足时列出未覆盖行号并阻断。
+
+### 9.4 豁免流程
+
+- **【硬性】** 豁免需技术负责人书面批准（PR 评论或描述），写明理由、影响范围与恢复期限。
+- **【硬性】** 豁免有效期不超过 1 个迭代；到期未恢复则门禁重新阻断，未修复期间不得再次申请同一项。
+- **【硬性】** 豁免只能临时调整阈值或 CI 配置，并在同一 PR 内附恢复计划；不得用删除用例、`it.skip`、扩大 `coverage.exclude` 绕过（卫生检查仍生效）。
+
+---
+
+## 十、用例失效判定（T22）
+
+> 本节与阶段 4 月度巡检配套：指标定义见 [路线图 §6.1](./test-strategy-roadmap-2026-11-30.md#61-巡检指标)，指标由 [test-audit.mjs](../scripts/test-audit.mjs) 产出。本节只回答「是否失效、如何处理」。
+
+### 10.1 四类判定
+
+| 类别      | 判定信号                                                               | 处置                                         |
+| --------- | ---------------------------------------------------------------------- | -------------------------------------------- |
+| 失效      | 被测代码 / API 已删除或废弃；断言不再可能失败                          | 先确认源码确已废弃，再删除                   |
+| 重复      | 同函数、同分支、同断言重复；同一 `it` 用例块内的重复断言计入冗余率     | 保留最贴近业务语义的一条                     |
+| 脆弱      | 依赖真实时间、随机数、执行顺序、外部网络；或 `@flaky-watch` 多轮不一致 | 改用假定时器 / 固定种子 / 顺序隔离，否则删除 |
+| 过度 mock | mock 掉被测逻辑本身，只断言 mock 被调用                                | 重写为行为断言                               |
+
+### 10.2 巡检命令与阈值
+
+```bash
+node scripts/test-audit.mjs                          # 指标输出到 stdout
+node scripts/test-audit.mjs --out=docs/test-audit-YYYY-MM.md
+```
+
+- 输出包含指标表、异常清单（耗时 Top 10 / flaky / 零覆盖 / 重复断言候选）、处置建议三部分。
+- 健康阈值：冗余率 ≤ 5%、Flaky 率 ≤ 1%、零覆盖文件 0。
+- 退出码：`0` 达标；`1` 严重异常（冗余率或 Flaky 率超阈值，或本轮有用例失败）；`2` 环境异常。脚本**不进 CI 必过门禁**，退出码仅供人工巡检判断。
+
+### 10.3 Flaky 标记约定
+
+- **【硬性】** 疑似不稳定用例在标题追加 `@flaky-watch`，例如 `it('同步竞态 @flaky-watch', ...)`；巡检只对标记用例做多轮执行，未标记用例不参与，避免整体成本失控。
+- **【建议】** 连续两轮以上结果不一致才判定为 flaky；判定后按 10.1「脆弱」处理，不得直接重跑掩盖。
+
+### 10.4 清理流程
+
+- 每月首个周三执行巡检 → 产出 `docs/test-audit-YYYY-MM.md` → 当周合入清理 PR → 复盘逃逸缺陷。
+- **【硬性】** 清理 PR 必须写明删除 / 合并的用例清单、覆盖率前后对比、以及为何不降低有效保护。
+- **【硬性】** 冗余率或 Flaky 率连续两月不达标时，在 PR 中列出改造计划；不得通过扩大 `coverage.exclude` 或删除用例规避（卫生检查仍生效）。

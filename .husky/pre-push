@@ -1,4 +1,4 @@
-# push 前跑完整类型检查与全部单测：CI 未接入前，这是最后一道闸门。
+# push 前只跑类型检查：单测、覆盖率、lint、构建与卫生检查由 CI 的 blocking 门禁兜底。
+# main 已要求 PR 合并且不允许管理员绕过，无需在本地重复全量单测。
 # husky 以 `sh -e` 执行本文件，任一命令失败即中止 push。
 pnpm run type-check
-pnpm run test:run

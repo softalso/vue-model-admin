@@ -118,6 +118,87 @@ describe('ModelCrudPage 权限开关', () => {
   })
 })
 
+describe('ModelCrudPage 列显隐记忆（T18）', () => {
+  const storageKeyOf = (routeName: string) => `pro-crud:column:${routeName}`
+
+  /** 带 hidden 字段的模型：secret 为 schema 默认隐藏列 */
+  function modelWithHidden() {
+    return createModelDef({
+      permissions: [],
+      fields: [
+        { prop: 'id', label: 'ID', kind: 'number' },
+        { prop: 'name', label: 'Name', kind: 'text' },
+        { prop: 'status', label: 'Status', kind: 'select', options: [] },
+        { prop: 'secret', label: 'Secret', kind: 'text', hidden: true },
+      ],
+    })
+  }
+
+  /** 指定 route name 挂载，便于验证同一页面的记忆持久化与跨路由隔离 */
+  async function mountOnRoute(model: ModelDef, api: ModelApi<{ id: number }>, routeName: string) {
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/page', name: routeName, component: { template: '<div />' } }],
+    })
+    await router.push('/page')
+    await router.isReady()
+
+    const wrapper = mount(ModelCrudPage, {
+      props: { model, api },
+      global: { plugins: [i18n, router] },
+    })
+    await flushPromises()
+    await flushPromises()
+    return wrapper
+  }
+
+  /** 表头文本（用于断言哪些列真实渲染） */
+  function headers(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAll('thead th').map((th) => th.text())
+  }
+
+  beforeEach(() => {
+    window.localStorage.clear()
+  })
+
+  it('首次访问按 schema hidden 默认隐藏', async () => {
+    const wrapper = await mountOnRoute(modelWithHidden(), createModelApi(), 'cq04-default')
+
+    expect(headers(wrapper)).toEqual(['ID', 'Name', 'Status'])
+
+    wrapper.unmount()
+  })
+
+  it('本地记忆优先于 schema 默认隐藏', async () => {
+    window.localStorage.setItem(
+      storageKeyOf('cq04-remember'),
+      JSON.stringify({ hiddenKeys: ['status'] }),
+    )
+
+    const wrapper = await mountOnRoute(modelWithHidden(), createModelApi(), 'cq04-remember')
+
+    const titles = headers(wrapper)
+    expect(titles).toContain('Name')
+    expect(titles).not.toContain('Status')
+
+    wrapper.unmount()
+  })
+
+  it('不同路由的列记忆互不影响', async () => {
+    window.localStorage.setItem(
+      storageKeyOf('cq04-route-a'),
+      JSON.stringify({ hiddenKeys: ['name'] }),
+    )
+
+    const wrapper = await mountOnRoute(modelWithHidden(), createModelApi(), 'cq04-route-b')
+
+    expect(headers(wrapper)).toContain('Name')
+    expect(window.localStorage.getItem(storageKeyOf('cq04-route-b'))).toBeNull()
+
+    wrapper.unmount()
+  })
+})
+
 describe('ModelCrudPage 单删清理', () => {
   it('确认删除后刷新列表并清空勾选', async () => {
     const rows = [

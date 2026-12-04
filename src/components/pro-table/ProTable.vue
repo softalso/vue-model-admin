@@ -44,7 +44,7 @@
                   :key="opt.key"
                   :value="opt.key"
                   :disabled="opt.disabled"
-                  class="!ml-0"
+                  class="ml-0"
                 >
                   {{ opt.title }}
                 </a-checkbox>
@@ -54,8 +54,8 @@
           <a-button size="small">
             <template #icon><UnorderedListOutlined /></template>
             {{ t('proTable.columnSettings') }}
-            <span v-if="hiddenKeys.length" class="text-ant-text-secondary">
-              {{ t('proTable.columnSettingsHidden', { count: hiddenKeys.length }) }}
+            <span v-if="effectiveHiddenKeys.length" class="text-ant-text-secondary">
+              {{ t('proTable.columnSettingsHidden', { count: effectiveHiddenKeys.length }) }}
             </span>
           </a-button>
         </a-popover>
@@ -90,7 +90,7 @@
 import { UnorderedListOutlined } from '@antdv-next/icons'
 import type { TableColumnsType, TablePaginationConfig, TableProps } from 'antdv-next'
 import type { SortInput } from '@/api/core/types'
-import { computed, ref, useAttrs, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, useAttrs, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRoute } from 'vue-router'
 
@@ -213,20 +213,25 @@ const columnStorageKey = computed(() => {
   return name ? `pro-crud:column:${name}` : 'pro-crud:column:default'
 })
 
-/** 从 localStorage 读取隐藏列（防 JSON 损坏） */
-function readHiddenKeys(): string[] {
+/** 从 localStorage 读取隐藏列；未命中返回 null，「记忆为空数组」才算命中 */
+function readHiddenKeys(): string[] | null {
   try {
     const raw = window.localStorage.getItem(columnStorageKey.value)
-    if (!raw) return []
+    if (!raw) return null
     const parsed = JSON.parse(raw) as Partial<ColumnVisibilityStorage>
-    return Array.isArray(parsed.hiddenKeys) ? parsed.hiddenKeys : []
+    return Array.isArray(parsed.hiddenKeys) ? parsed.hiddenKeys : null
   } catch {
-    return []
+    return null
   }
 }
 
+/** 页面声明的初始隐藏列（schema hidden）；仅在无本地记忆时生效 */
+const defaultHiddenKeys = computed<string[]>(
+  () => props.columnVisibilitySettings?.defaultHiddenKeys ?? [],
+)
+
 /** 隐藏列 key 集（内部默认值；父级传 columnHiddenKeys 时受控接管） */
-const innerHiddenKeys = ref<string[]>(readHiddenKeys())
+const innerHiddenKeys = ref<string[]>(readHiddenKeys() ?? defaultHiddenKeys.value)
 
 /** 隐藏列 key：受控与非受控统一出口 */
 const hiddenKeys = computed<string[]>({
@@ -242,10 +247,29 @@ const hiddenKeys = computed<string[]>({
 /** 不可隐藏列 key 集合 */
 const fixedKeySet = computed(() => new Set(props.columnVisibilitySettings?.fixedKeys ?? []))
 
+/** 当前存在的可显隐列 key（分组列不参与显隐） */
+const allColumnKeys = computed<string[]>(() =>
+  (props.columns ?? []).filter((col) => !isColumnGroup(col)).map(columnKeyOf),
+)
+
+/** 收敛掉「已不存在的列」与「固定列」；历史记忆可能包含已删字段或被钉住的列 */
+function sanitizeHiddenKeys(keys: string[]): string[] {
+  const existing = new Set(allColumnKeys.value)
+  return keys.filter((key) => existing.has(key) && !fixedKeySet.value.has(key))
+}
+
+/** 生效隐藏集（渲染 / 计数 / 落盘统一口径） */
+const effectiveHiddenKeys = computed<string[]>(() => sanitizeHiddenKeys(hiddenKeys.value))
+
+/** 默认隐藏集（reset 与「是否等同默认」判断使用） */
+const effectiveDefaultHiddenKeys = computed<string[]>(() =>
+  sanitizeHiddenKeys(defaultHiddenKeys.value),
+)
+
 /** 有效列：仅过滤隐藏列（分组列保持透传） */
 const effectiveColumns = computed<TableColumnsType>(() => {
   const cols = props.columns ?? []
-  const hidden = new Set(hiddenKeys.value)
+  const hidden = new Set(effectiveHiddenKeys.value)
   return cols.filter((col) => !hidden.has(columnKeyOf(col)))
 })
 
@@ -266,7 +290,7 @@ const columnSettingOptions = computed(() => {
 const visibleColumnKeys = computed<string[]>({
   get() {
     const all = columnSettingOptions.value.map((o) => o.key)
-    const hidden = new Set(hiddenKeys.value)
+    const hidden = new Set(effectiveHiddenKeys.value)
     return all.filter((k) => !hidden.has(k))
   },
   set(value) {
@@ -294,24 +318,41 @@ function toggleCheckAll() {
   visibleColumnKeys.value = checkAllState.value.checked ? [] : all
 }
 
-/** 恢复默认列显隐：清空隐藏 */
+/** 恢复默认列显隐：回到 defaultHiddenKeys（无声明时为全部显示），并清除本地记忆 */
 function resetColumnSettings() {
-  hiddenKeys.value = []
+  hiddenKeys.value = [...defaultHiddenKeys.value]
+  window.clearTimeout(hiddenKeysTimer)
+  window.localStorage.removeItem(columnStorageKey.value)
 }
 
 // ---- 列显隐记忆写入：防抖落盘 ----
 let hiddenKeysTimer: number | undefined
+/** 两组 key 是否等价（用于判断「当前状态就是默认值」，无需落盘） */
+function sameKeys(a: string[], b: string[]): boolean {
+  return a.length === b.length && a.every((key) => b.includes(key))
+}
 watch(
-  hiddenKeys,
+  effectiveHiddenKeys,
   () => {
     window.clearTimeout(hiddenKeysTimer)
     hiddenKeysTimer = window.setTimeout(() => {
-      const data: ColumnVisibilityStorage = { hiddenKeys: [...hiddenKeys.value] }
+      const current = [...effectiveHiddenKeys.value]
+      // 与默认一致时不写盘：既避免污染，也让未来 schema 默认变化能生效
+      if (sameKeys(current, effectiveDefaultHiddenKeys.value)) {
+        window.localStorage.removeItem(columnStorageKey.value)
+        return
+      }
+      const data: ColumnVisibilityStorage = { hiddenKeys: current }
       window.localStorage.setItem(columnStorageKey.value, JSON.stringify(data))
     }, 200)
   },
   { deep: true },
 )
+
+// 卸载时清掉未触发的防抖定时器：避免组件销毁后仍在 node 环境（无 window）里执行回调
+onBeforeUnmount(() => {
+  window.clearTimeout(hiddenKeysTimer)
+})
 
 // ---- 列宽：仅注入 resizable（不加回写/持久化/布局覆盖） ----
 /**

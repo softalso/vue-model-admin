@@ -33,7 +33,7 @@
 
 <script setup lang="ts">
 /**
- * FormUpload：文件字段「上传 / 更换」的通用控件（docs/model-form-file.md）。
+ * FormUpload：文件字段「上传 / 更换」的通用控件（值形状见 uploadValue.ts）。
  *
  * 定位：
  * - 值契约对普通字段友好：对外只暴露 value（按 valueMode 序列化的 url 形态），

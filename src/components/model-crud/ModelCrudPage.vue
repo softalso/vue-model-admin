@@ -16,7 +16,6 @@
          页面可任意覆盖 cell-*/toolbar/batch-actions/bodyCell，未声明 attrs 透传 ProCrudPage -->
     <ProCrudPage
       ref="crudPageRef"
-      v-model:column-hidden-keys="hiddenKeys"
       :fields="searchFields"
       :columns="columns"
       :request="request"
@@ -27,7 +26,7 @@
       scroll-y="480"
       bordered
       show-column-settings
-      :column-visibility-settings="{ fixedKeys: fixedColumnKeys }"
+      :column-visibility-settings="{ fixedKeys: fixedColumnKeys, defaultHiddenKeys: hiddenKeys }"
       :row-sortable="sortableMode !== null"
       :row-sort-by-handle="sortableMode === 'handle'"
       v-bind="attrs"

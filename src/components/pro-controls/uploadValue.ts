@@ -2,7 +2,7 @@
  * 文件字段「存储值 ⇄ 内部表示」的序列化矩阵（纯函数，无 Vue 依赖）。
  *
  * 背景：kind:'file' 的值按 valueMode 分组折——单字符串 url、逗号串、字符串数组、
- * 元数据对象数组、相对路径+base 五种（见 docs/model-form-file.md）。
+ * 元数据对象数组、相对路径+base 五种（见 formOptions / FieldDef 的文件字段配置与 FormUpload）。
  * FormUpload 内部不强存这种多态，统一解析成「url 列表 + 可选元数据」，读写两侧都过本层。
  *
  * 对外只暴露两个纯函数：

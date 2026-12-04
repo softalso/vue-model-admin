@@ -118,7 +118,7 @@ export interface FormOptions {
    * 只有它变化才重跑；打开弹窗先跑一次（编辑态天然按回显值算）。用它做：
    * 显隐（setState visible）、禁用/置灰（props.disabled / class）、动态选项（props.options，
    * 级联数据源在此 fetch——request 缓存键不含参数，不适用于联动）、必填（props 里带 rules）。
-   * 不做"控件切换"：模型按 kind 默认控件渲染，整形态互换走 #field-{prop} slot（见 docs/model-form-linkage.md）。
+   * 不做"控件切换"：模型按 kind 默认控件渲染，整形态互换走 #field-{prop} slot（见 formOptions.effect）。
    */
   effect?: (ctx: FieldEffectCtx) => void
 }
@@ -201,11 +201,11 @@ export type ModelPermission =
   | 'edit'
   /** 删除（操作列「删除」+ 批量删除的确认流程） */
   | 'delete'
-  /** 查看详情（操作列「查看」按钮 → 复用表单抽屉只读态，待实现） */
+  /** 查看详情（操作列「查看」按钮 → 打开详情弹窗） */
   | 'view'
-  /** 导入（工具栏「导入」按钮，待实现） */
+  /** 导入（工具栏「导入」按钮；当前为占位提示，待接入真实导入流程） */
   | 'import'
-  /** 导出（工具栏「导出」按钮，待实现） */
+  /** 导出（工具栏「导出」按钮；当前为占位提示，待接入真实导出流程） */
   | 'export'
   /** 批量删除（工具栏，选中行时出现；存在该权限 → 强制开启勾选列） */
   | 'batchDelete'

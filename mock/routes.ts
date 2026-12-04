@@ -19,6 +19,7 @@
  * 环境变量（测试用，dev 不设时行为不变）：
  * - `MOCK_DATA_DIR`：数据目录覆盖（契约测试指向临时目录，避免污染 mock/data）
  * - `MOCK_DELAY=0`：跳过路由层模拟延迟（与 mock/db.ts 同开关）
+ * - `MOCK_AUTH=0`：关闭业务接口 Bearer 校验（登录/刷新/文件 GET 仍可用）
  *
  * 注意：本模块在加载期读取 `MOCK_DATA_DIR`，测试需在动态 `import()` 之前设置。
  */
@@ -26,6 +27,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
+import { handleAuth, isAuthEnabled, verifyAccessToken } from './auth.ts'
 import { JsonDb, NotFoundError, openTable } from './db.ts'
 import type { ApiResponse, SearchOption } from './types.ts'
 import {
@@ -239,7 +241,7 @@ function send(res: ServerResponse, status: number, body: ApiResponse): void {
   res.end(JSON.stringify(body))
 }
 
-/** POST /api/files：解析 multipart → 落盘 → 回 url + 元数据（契约见 docs/model-form-file.md） */
+/** POST /api/files：解析 multipart → 落盘 → 回 url + 元数据（契约见 mock/files.ts 与 uploadValue.ts） */
 async function handleUpload(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const parsed = await parseMultipart(req)
   if (!parsed.file) {
@@ -746,6 +748,19 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
   const url = new URL(req.url ?? '/', 'http://localhost')
   const segments = url.pathname.split('/').filter(Boolean)
   if (segments[0] !== 'api' || segments.length < 2) return false
+
+  // 认证接口：/api/auth/*（登录/刷新公开，me/logout 自行校验）
+  if (segments[1] === 'auth') {
+    await handleAuth(req, res, segments)
+    return true
+  }
+
+  // 业务接口鉴权：文件 GET 保持公开（<img> 无法携带 Bearer），其余需有效 access token
+  const publicFileGet = segments[1] === 'files' && req.method === 'GET'
+  if (isAuthEnabled() && !publicFileGet && !verifyAccessToken(req)) {
+    send(res, 401, { code: 401, message: '登录已过期，请重新登录' })
+    return true
+  }
 
   // 文件上传/下载：/api/files 系列，独立于各表 CRUD（见 mock/files.ts）
   if (segments[1] === 'files') {

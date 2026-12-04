@@ -14,7 +14,7 @@
 | 语言        | TypeScript 6（严格 + `erasableSyntaxOnly`）                      | `tsconfig.app.json` / `tsconfig.node.json` |
 | 状态管理    | Pinia 4（语言等全局状态）+ @vueuse/core（主题、全局单例）        | `src/stores/` / `src/composables/`         |
 | 多语言      | vue-i18n 11（中文 / English，含 antd 组件包与 dayjs 同步）       | `src/locales/`                             |
-| 请求        | axios（统一实例 + 业务码/HTTP 错误归一化）                       | `src/api/http.ts`                          |
+| 请求        | axios（统一实例 + 业务码/HTTP 错误归一化）                       | `src/api/core/`                            |
 | 日期        | dayjs                                                            | `src/components/config/base.vue`           |
 | Lint        | ESLint 10 + eslint-plugin-vue + typescript-eslint                | `eslint.config.js`                         |
 | 格式化      | Prettier 3                                                       | `.prettierrc.json` / `.prettierignore`     |
@@ -28,7 +28,7 @@
 
 ## 后台壳层
 
-`src/App.vue` 只保留全局配置（`BaseConfig`：主题 / 语言 / antd 文案），后台壳下沉到路由层：`/` 挂 `AdminLayout`，业务页面作为其 `children`，将来登录页等免壳页面可平级独立注册。
+`src/App.vue` 只保留全局配置（`BaseConfig`：主题 / 语言 / antd 文案），后台壳下沉到路由层：`/` 挂 `AdminLayout`，业务页面作为其 `children`；登录页（`/login`）已作为免壳页面平级独立注册。
 
 | 能力       | 说明                                                                                                  | 位置                                        |
 | ---------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -39,8 +39,24 @@
 | 主题       | 浅色 / 深色 / 跟随系统，`localStorage` 持久化；支持 View Transitions 圆形扩散切换，减弱动效时自动降级 | `src/composables/theme.ts` / `spotlight.ts` |
 | 品牌主题   | 主色 `#2563eb`，深色走 `darkAlgorithm`，Header 背景随主题 token 切换                                  | `src/components/config/theme.ts`            |
 | 多语言     | 右上角切换中/英；同步 vue-i18n、antd 组件语言包、dayjs locale、`<html lang>` 与本地存储               | `src/locales/` / `src/stores/app.ts`        |
-| 用户菜单   | 头像下拉（个人中心 / 偏好设置 / 退出登录），暂无登录体系，动作为占位提示                              | `AppUserMenu.vue`                           |
+| 用户菜单   | 头像下拉展示当前登录用户（个人中心 / 偏好设置 / 退出登录），退出会清理会话并回到登录页                | `AppUserMenu.vue`                           |
 | 全局反馈   | `<a-app>` 上下文注册 message / modal / notification 为全局单例，非组件环境也可用                      | `src/composables/app.ts`                    |
+
+## 登录与会话
+
+登录闭环：**登录 → 会话保持 → 路由守卫 → 接口鉴权 → 401 刷新/重放 → 登出**。
+
+| 能力     | 说明                                                                                                                           | 位置                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| 登录页   | `/login` 独立免壳路由，左侧品牌区 + 右侧玻璃卡表单，随全局主题切换；表单带必填校验与内联错误提示                               | `src/views/LoginView.vue`                         |
+| 演示账号 | `admin / admin123`（管理员，全权限）、`viewer / viewer123`（只读，`['view']`）                                                 | `mock/auth.ts`                                    |
+| 会话存储 | Bearer Access Token + Refresh Token，存 `localStorage`，key 为 `token` / `refresh-token`；用户信息只在内存，刷新后由 `me` 恢复 | `src/api/authStorage.ts` / `src/stores/auth.ts`   |
+| 路由守卫 | 受保护路由未登录跳 `/login?redirect=...`，登录成功回跳；已登录访问 `/login` 重定向首页；未知路径进 404                         | `src/router/guard.ts`                             |
+| 接口鉴权 | Mock 默认开启（`MOCK_AUTH !== '0'`）对 `/api/*` 校验 Bearer；登录/刷新接口与文件 GET 白名单除外                                | `mock/auth.ts` / `mock/routes.ts`                 |
+| 401 治理 | 首个 401 单飞静默刷新并重放一次；刷新失败或重放再次 401 触发会话过期：清理登录态并跳登录页                                     | `src/api/core/http.ts` / `src/api/authRefresh.ts` |
+| 登出     | 调用服务端登出后清理本地 token 与用户信息，回到登录页                                                                          | `src/stores/auth.ts` / `AppUserMenu.vue`          |
+
+> **安全边界（模板演示）**：权限码当前只随用户返回、不参与菜单/路由过滤；token 存 `localStorage` 存在 XSS 暴露面；文件 GET 为公开接口。接入真实后端时应替换为 HttpOnly Cookie / 服务端权限校验等方案。
 
 ## CRUD 模板体系
 
@@ -176,7 +192,7 @@
 
 ```
 src/
-├── api/                 # axios 实例、统一 CRUD、类型
+├── api/                 # 传输层：core/（http / query / retry / errors）、config、table、presets
 ├── components/
 │   ├── config/          # ConfigProvider / 主题 / 全局反馈注册
 │   ├── layout/          # 后台壳：AdminLayout、菜单、面包屑、页签、Logo、用户菜单
@@ -192,15 +208,21 @@ src/
 ├── router/              # 路由（挂 AdminLayout）
 ├── stores/              # Pinia
 └── views/               # 首页 / 关于等演示页
+tests/                   # Vitest 分层用例（unit / components / integration）+ Playwright e2e + helpers/fixtures
+scripts/                 # 测试卫生、diff 覆盖率、用例巡检、E2E 服务脚本
 mock/                    # Vite 插件式 mock 后端（运行时数据与上传产物不入库）
-docs/                    # 设计文档：后台布局、表单联动、文件上传
+docs/                    # 测试规范/路线图/阶段总结、API 对接评估与审查、项目检查报告
 ```
 
 ## 相关文档
 
-- [后台布局（左栏 + 面包屑 + 多页签）](docs/layout-admin.md)
-- [模型表单联动（effect）](docs/model-form-linkage.md)
-- [模型文件字段与 FormUpload](docs/model-form-file.md)
+- [测试分层设计规范](docs/testing-standards.md)
+- [测试体系建设路线图](docs/test-strategy-roadmap-2026-11-30.md)
+- [测试阶段总结（T01-T22）](docs/archive/phase-summaries/test-phase-2026-11.md)
+- [用例有效性巡检报告（2026-12）](docs/test-audit-2026-12.md)
+- [API 对接收敛设计](docs/api-integration-design-v2-2026-11-26.md)
+- [API 对接审查问题清单](docs/api-integration-review-2026-11-27.md)
+- [项目系统性检查报告](docs/project-review-2026-11-24.md)
 
 ## 快速开始
 
@@ -209,20 +231,31 @@ npm install          # 安装依赖
 npm run dev          # 开发服务器（默认 http://localhost:5173）
 ```
 
-打开后通过左栏菜单进入首页、关于或「数据表」下各模型页。
+打开后会先进入登录页，使用演示账号 `admin / admin123` 登录（只读账号 `viewer / viewer123`），再通过左栏菜单进入首页、关于或「数据表」下各模型页。
+
+> 开发环境 Mock 默认校验 Bearer；若只想临时关闭鉴权（例如调试接口），可在启动前设置 `MOCK_AUTH=0`：PowerShell 用 `$env:MOCK_AUTH='0'; pnpm dev`。
 
 ## 命令
 
-| 命令                   | 说明                                  |
-| ---------------------- | ------------------------------------- |
-| `npm run dev`          | 启动开发服务器                        |
-| `npm run build`        | 类型检查 + 生产构建（产物在 `dist/`） |
-| `npm run preview`      | 本地预览生产构建                      |
-| `npm run type-check`   | 仅运行 vue-tsc 类型检查               |
-| `npm run lint`         | ESLint 全量检查                       |
-| `npm run lint:fix`     | ESLint 检查并自动修复                 |
-| `npm run format`       | Prettier 格式化全部                   |
-| `npm run format:check` | Prettier 校验（CI 用）                |
+| 命令                          | 说明                                  |
+| ----------------------------- | ------------------------------------- |
+| `npm run dev`                 | 启动开发服务器                        |
+| `npm run build`               | 类型检查 + 生产构建（产物在 `dist/`） |
+| `npm run preview`             | 本地预览生产构建                      |
+| `npm run type-check`          | 仅运行 vue-tsc 类型检查               |
+| `npm run lint`                | ESLint 全量检查                       |
+| `npm run lint:fix`            | ESLint 检查并自动修复                 |
+| `npm run format`              | Prettier 格式化全部                   |
+| `npm run format:check`        | Prettier 校验（CI 用）                |
+| `npm run test`                | Vitest 监听模式                       |
+| `npm run test:run`            | Vitest 全量执行（不含 E2E）           |
+| `npm run test:unit`           | 仅单元层（node）                      |
+| `npm run test:components`     | 仅组件层（jsdom）                     |
+| `npm run test:integration`    | 仅集成 / 契约层                       |
+| `npm run test:e2e`            | Playwright 端到端（不进 PR 必过门禁） |
+| `npm run test:coverage`       | 覆盖率（含全局与分目录阈值）          |
+| `npm run test:hygiene`        | 测试卫生检查（`.only` / 无编号 skip） |
+| `node scripts/test-audit.mjs` | 用例有效性巡检（月度报告）            |
 
 ## Git 提交规范
 
@@ -239,7 +272,7 @@ fix(style): 修正按钮在移动端的对齐
 允许的 `type`：`feat` / `fix` / `docs` / `style` / `refactor` / `perf` / `test` / `build` / `ci` / `chore` / `revert` / `wip`
 
 - **commit-msg 钩子**：提交信息不符合规范时，commitlint 会拒绝提交。
-- **pre-commit 钩子**：lint-staged 只对暂存文件运行 ESLint 与 Prettier，失败即中断提交。
+- **pre-commit 钩子**：先跑测试卫生检查（拦截 `.only` 与无编号 `skip`），再由 lint-staged 对暂存文件运行 ESLint 与 Prettier，失败即中断提交。
 
 > 安装依赖后 `husky`（prepare 脚本）已自动注册 Git 钩子；若库目录被移动，重新执行 `npm install` 即可。
 
