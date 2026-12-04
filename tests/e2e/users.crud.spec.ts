@@ -7,6 +7,8 @@
  */
 import { expect, test } from '@playwright/test'
 
+import { login } from './support/login'
+
 test.describe('users 端到端', () => {
   test('新增 → 搜索可见 → 编辑 → 删除后消失', async ({ page }) => {
     const name = `E2E用户-${Date.now()}`
@@ -18,6 +20,8 @@ test.describe('users 端到端', () => {
 
     const openDialog = () => page.getByRole('dialog')
 
+    // MOCK_AUTH=1 下业务接口需要登录态，先走真实登录
+    await login(page)
     await page.goto('/models/users')
     await expect(page.locator('tr[data-row-key]').first()).toBeVisible()
 

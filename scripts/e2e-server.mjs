@@ -3,9 +3,11 @@
  * E2E 专用 dev server（被 playwright.config.ts 的 webServer 调用）。
  *
  * 职责只有两件：
- * 1. 在启动 vite 之前设好 `MOCK_DATA_DIR`（临时目录）与 `MOCK_DELAY=0`，
- *    因为 mock/routes.ts 在模块加载期读取这个变量——顺序反了就失效；
+ * 1. 在启动 vite 之前设好 `MOCK_DATA_DIR`（临时目录）、`MOCK_DELAY=0` 与 `MOCK_AUTH=1`，
+ *    因为 mock/routes.ts 在模块加载期读取这些变量——顺序反了就失效；
  * 2. 进程退出时删除临时目录，保证不污染仓库 mock/data。
+ *
+ * `MOCK_AUTH=1` 让 E2E 覆盖真实 Bearer 校验与 401 刷新链路，与开发环境默认行为一致。
  *
  * 为什么不用 `cross-env KEY=value vite`：
  * - Windows 下 `KEY=value cmd` 不可用，需额外依赖；
@@ -39,6 +41,7 @@ cleanStaleDirs()
 const dataDir = mkdtempSync(join(tmpdir(), PREFIX))
 process.env.MOCK_DATA_DIR = dataDir
 process.env.MOCK_DELAY = '0'
+process.env.MOCK_AUTH = '1'
 
 let server
 let closing = false

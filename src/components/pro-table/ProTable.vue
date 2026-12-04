@@ -44,7 +44,7 @@
                   :key="opt.key"
                   :value="opt.key"
                   :disabled="opt.disabled"
-                  class="!ml-0"
+                  class="ml-0"
                 >
                   {{ opt.title }}
                 </a-checkbox>

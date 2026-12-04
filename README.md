@@ -28,7 +28,7 @@
 
 ## 后台壳层
 
-`src/App.vue` 只保留全局配置（`BaseConfig`：主题 / 语言 / antd 文案），后台壳下沉到路由层：`/` 挂 `AdminLayout`，业务页面作为其 `children`，将来登录页等免壳页面可平级独立注册。
+`src/App.vue` 只保留全局配置（`BaseConfig`：主题 / 语言 / antd 文案），后台壳下沉到路由层：`/` 挂 `AdminLayout`，业务页面作为其 `children`；登录页（`/login`）已作为免壳页面平级独立注册。
 
 | 能力       | 说明                                                                                                  | 位置                                        |
 | ---------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -39,8 +39,24 @@
 | 主题       | 浅色 / 深色 / 跟随系统，`localStorage` 持久化；支持 View Transitions 圆形扩散切换，减弱动效时自动降级 | `src/composables/theme.ts` / `spotlight.ts` |
 | 品牌主题   | 主色 `#2563eb`，深色走 `darkAlgorithm`，Header 背景随主题 token 切换                                  | `src/components/config/theme.ts`            |
 | 多语言     | 右上角切换中/英；同步 vue-i18n、antd 组件语言包、dayjs locale、`<html lang>` 与本地存储               | `src/locales/` / `src/stores/app.ts`        |
-| 用户菜单   | 头像下拉（个人中心 / 偏好设置 / 退出登录），暂无登录体系，动作为占位提示                              | `AppUserMenu.vue`                           |
+| 用户菜单   | 头像下拉展示当前登录用户（个人中心 / 偏好设置 / 退出登录），退出会清理会话并回到登录页                | `AppUserMenu.vue`                           |
 | 全局反馈   | `<a-app>` 上下文注册 message / modal / notification 为全局单例，非组件环境也可用                      | `src/composables/app.ts`                    |
+
+## 登录与会话
+
+登录闭环：**登录 → 会话保持 → 路由守卫 → 接口鉴权 → 401 刷新/重放 → 登出**。
+
+| 能力     | 说明                                                                                                                           | 位置                                              |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| 登录页   | `/login` 独立免壳路由，左侧品牌区 + 右侧玻璃卡表单，随全局主题切换；表单带必填校验与内联错误提示                               | `src/views/LoginView.vue`                         |
+| 演示账号 | `admin / admin123`（管理员，全权限）、`viewer / viewer123`（只读，`['view']`）                                                 | `mock/auth.ts`                                    |
+| 会话存储 | Bearer Access Token + Refresh Token，存 `localStorage`，key 为 `token` / `refresh-token`；用户信息只在内存，刷新后由 `me` 恢复 | `src/api/authStorage.ts` / `src/stores/auth.ts`   |
+| 路由守卫 | 受保护路由未登录跳 `/login?redirect=...`，登录成功回跳；已登录访问 `/login` 重定向首页；未知路径进 404                         | `src/router/guard.ts`                             |
+| 接口鉴权 | Mock 默认开启（`MOCK_AUTH !== '0'`）对 `/api/*` 校验 Bearer；登录/刷新接口与文件 GET 白名单除外                                | `mock/auth.ts` / `mock/routes.ts`                 |
+| 401 治理 | 首个 401 单飞静默刷新并重放一次；刷新失败或重放再次 401 触发会话过期：清理登录态并跳登录页                                     | `src/api/core/http.ts` / `src/api/authRefresh.ts` |
+| 登出     | 调用服务端登出后清理本地 token 与用户信息，回到登录页                                                                          | `src/stores/auth.ts` / `AppUserMenu.vue`          |
+
+> **安全边界（模板演示）**：权限码当前只随用户返回、不参与菜单/路由过滤；token 存 `localStorage` 存在 XSS 暴露面；文件 GET 为公开接口。接入真实后端时应替换为 HttpOnly Cookie / 服务端权限校验等方案。
 
 ## CRUD 模板体系
 
@@ -215,7 +231,9 @@ npm install          # 安装依赖
 npm run dev          # 开发服务器（默认 http://localhost:5173）
 ```
 
-打开后通过左栏菜单进入首页、关于或「数据表」下各模型页。
+打开后会先进入登录页，使用演示账号 `admin / admin123` 登录（只读账号 `viewer / viewer123`），再通过左栏菜单进入首页、关于或「数据表」下各模型页。
+
+> 开发环境 Mock 默认校验 Bearer；若只想临时关闭鉴权（例如调试接口），可在启动前设置 `MOCK_AUTH=0`：PowerShell 用 `$env:MOCK_AUTH='0'; pnpm dev`。
 
 ## 命令
 
