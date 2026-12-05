@@ -2,6 +2,8 @@ import { defineStore } from 'pinia'
 
 import { fetchMe, loginApi, logoutApi, type AuthUser, type LoginPayload } from '../api/auth'
 import { clearTokens, getAccessToken, getRefreshToken, saveTokens } from '../api/authStorage'
+import type { MenuKey } from '@/types/menu'
+import type { PermissionCode } from '@/types/permission'
 
 interface AuthState {
   user: AuthUser | null
@@ -25,8 +27,32 @@ export const useAuthStore = defineStore('auth', {
   }),
   getters: {
     isAuthenticated: (state): boolean => Boolean(state.accessToken),
+    /** 菜单键集合：登录/登出后自动随 user 收敛 */
+    menuSet: (state): Set<string> => new Set(state.user?.menus ?? []),
+    /** 动作权限码集合：未知码自然不命中 */
+    permissionSet: (state): Set<string> => new Set(state.user?.permissions ?? []),
   },
   actions: {
+    /** 是否可进入指定菜单（页面访问） */
+    hasMenu(key: MenuKey): boolean {
+      return this.menuSet.has(key)
+    },
+
+    /** 是否拥有指定动作权限（按钮 + 写接口） */
+    hasPermission(code: PermissionCode): boolean {
+      return this.permissionSet.has(code)
+    },
+
+    /** 任一动作权限命中 */
+    hasAnyPermission(codes: readonly PermissionCode[]): boolean {
+      return codes.some((code) => this.permissionSet.has(code))
+    },
+
+    /** 全部动作权限命中 */
+    hasAllPermissions(codes: readonly PermissionCode[]): boolean {
+      return codes.every((code) => this.permissionSet.has(code))
+    },
+
     async login(payload: LoginPayload): Promise<AuthUser> {
       this.loading = true
       try {

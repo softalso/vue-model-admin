@@ -27,7 +27,14 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-import { handleAuth, isAuthEnabled, verifyAccessToken } from './auth.ts'
+import {
+  handleAuth,
+  hasMenu,
+  hasPermission,
+  isAuthEnabled,
+  verifyAccessToken,
+  type MockAuthUser,
+} from './auth.ts'
 import { JsonDb, NotFoundError, openTable } from './db.ts'
 import type { ApiResponse, SearchOption } from './types.ts'
 import {
@@ -740,6 +747,47 @@ function isOptionsPath(segments: readonly string[]): boolean {
   return segments.length === 4 && segments[2] === 'options'
 }
 
+/** 无权限统一文案（HTTP 403） */
+const PERMISSION_DENIED = '无权限执行该操作'
+
+/** 页面/列表读取：要求 `model.<table>` 菜单键 */
+function requireMenu(actor: MockAuthUser, key: TableKey): void {
+  if (!hasMenu(actor, `model.${key}`)) throw new HttpError(403, PERMISSION_DENIED)
+}
+
+/** 写操作：要求对应动作权限码 */
+function requireAction(actor: MockAuthUser, code: string): void {
+  if (!hasPermission(actor, code)) throw new HttpError(403, PERMISSION_DENIED)
+}
+
+/**
+ * 业务表授权矩阵（认证已通过后执行）：
+ * - GET 列表 / POST search / options → 菜单键；
+ * - POST 新增 → add；PUT → edit；DELETE 单删 → delete；DELETE 集合 → batchDelete。
+ * 未知子路径/方法不在此拦截，交给后续 404/405；授权必须先于只读表 405。
+ * `MOCK_AUTH=0` 时 actor 为 null，整段跳过。
+ */
+function authorizeTable(
+  actor: MockAuthUser | null,
+  key: TableKey,
+  method: string,
+  segments: readonly string[],
+): void {
+  if (!actor) return
+  const sub = segments[2]
+  if (sub == null && method === 'GET') return requireMenu(actor, key)
+  if (segments.length === 3 && sub === 'search') return requireMenu(actor, key)
+  if (sub == null) {
+    if (method === 'POST') return requireAction(actor, 'add')
+    if (method === 'DELETE') return requireAction(actor, 'batchDelete')
+    return
+  }
+  if (/^\d+$/.test(sub)) {
+    if (method === 'PUT') return requireAction(actor, 'edit')
+    if (method === 'DELETE') return requireAction(actor, 'delete')
+  }
+}
+
 /**
  * 插件入口：把 /api 前缀请求分发到各表。返回 true 表示已消费（含错误响应），
  * 返回 false 表示不属于 mock 路由（交给下个中间件）。
@@ -757,9 +805,13 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
 
   // 业务接口鉴权：文件 GET 保持公开（<img> 无法携带 Bearer），其余需有效 access token
   const publicFileGet = segments[1] === 'files' && req.method === 'GET'
-  if (isAuthEnabled() && !publicFileGet && !verifyAccessToken(req)) {
-    send(res, 401, { code: 401, message: '登录已过期，请重新登录' })
-    return true
+  let actor: MockAuthUser | null = null
+  if (isAuthEnabled() && !publicFileGet) {
+    actor = verifyAccessToken(req)
+    if (!actor) {
+      send(res, 401, { code: 401, message: '登录已过期，请重新登录' })
+      return true
+    }
   }
 
   // 文件上传/下载：/api/files 系列，独立于各表 CRUD（见 mock/files.ts）
@@ -781,7 +833,10 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
       send(res, 404, { code: 404, message: `未知资源：${segments[1]}` })
       return true
     }
-    await run(res, () => handleOptions(res, key, segments[3]))
+    await run(res, async () => {
+      if (actor) requireMenu(actor, key)
+      await handleOptions(res, key, segments[3])
+    })
     return true
   }
 
@@ -798,6 +853,8 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
   const sub = segments[2]
 
   await run(res, async () => {
+    // 授权先于只读表 405：viewer 写 logs 得到 403，admin 才得到 405
+    authorizeTable(actor, key, method, segments)
     if (sub == null) {
       // 集合级：list / create / batchDelete
       if (method === 'GET') return handleList(req, res, table, searchable)

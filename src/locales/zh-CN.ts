@@ -10,6 +10,7 @@ export const messages = {
     collab: '协作域',
     ops: '运营域',
     notFound: '页面不存在',
+    forbidden: '无访问权限',
   },
   model: {
     users: '用户管理',
@@ -155,6 +156,15 @@ export const messages = {
     title: '页面不存在',
     desc: '你访问的地址不存在或已被移动。',
     backHome: '返回首页',
+  },
+  forbidden: {
+    title: '无访问权限',
+    desc: '当前账号没有访问该页面的权限，请联系管理员开通。',
+    from: '来源路径：{path}',
+    backHome: '返回首页',
+  },
+  permission: {
+    denied: '无权限执行该操作',
   },
 }
 

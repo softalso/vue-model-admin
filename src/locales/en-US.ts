@@ -12,6 +12,7 @@ export const messages: MessageSchema = {
     collab: 'Collaboration',
     ops: 'Operations',
     notFound: 'Page not found',
+    forbidden: 'Access denied',
   },
   model: {
     users: 'Users',
@@ -158,6 +159,15 @@ export const messages: MessageSchema = {
     title: 'Page not found',
     desc: 'The address you visited does not exist or has been moved.',
     backHome: 'Back home',
+  },
+  forbidden: {
+    title: 'Access denied',
+    desc: 'Your account does not have permission to view this page. Contact an administrator.',
+    from: 'Requested path: {path}',
+    backHome: 'Back home',
+  },
+  permission: {
+    denied: 'You do not have permission to perform this action',
   },
 }
 

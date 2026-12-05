@@ -25,8 +25,11 @@ vi.mock('@/composables/app', () => ({
 import ProCrudPage from '@/c/pro-crud/ProCrudPage.vue'
 import ModelCrudPage from '@/c/model-crud/ModelCrudPage.vue'
 import { i18n } from '@/locales'
+import { invoicesModel } from '@/modules/invoices/model'
+import { tasksModel } from '@/modules/tasks/model'
 import type { ModelApi } from '@/api/model'
 import type { ModelDef } from '@/models/types'
+import { createAuthPinia, type AuthFixtureOptions } from '../helpers/auth'
 import { createModelApi, createModelDef } from '../fixtures/model'
 
 let routeSeq = 0
@@ -38,6 +41,7 @@ async function mountPage(
   model: ModelDef,
   api: ModelApi<{ id: number }>,
   slots: { toolbar?: ToolbarSlot } = {},
+  auth: AuthFixtureOptions = {},
 ) {
   routeSeq += 1
   const router = createRouter({
@@ -52,7 +56,7 @@ async function mountPage(
   const wrapper = mount(ModelCrudPage, {
     props: { model, api },
     slots,
-    global: { plugins: [i18n, router] },
+    global: { plugins: [i18n, router, createAuthPinia(auth)] },
   })
   await flushPromises()
   await flushPromises()
@@ -145,7 +149,7 @@ describe('ModelCrudPage 列显隐记忆（T18）', () => {
 
     const wrapper = mount(ModelCrudPage, {
       props: { model, api },
-      global: { plugins: [i18n, router] },
+      global: { plugins: [i18n, router, createAuthPinia()] },
     })
     await flushPromises()
     await flushPromises()
@@ -194,6 +198,60 @@ describe('ModelCrudPage 列显隐记忆（T18）', () => {
 
     expect(headers(wrapper)).toContain('Name')
     expect(window.localStorage.getItem(storageKeyOf('cq04-route-b'))).toBeNull()
+
+    wrapper.unmount()
+  })
+})
+
+describe('ModelCrudPage 用户动作权限收敛', () => {
+  /** 只读用户：仅 view 动作码 */
+  const viewer = { role: 'viewer' as const, permissions: ['view' as const] }
+
+  /** 返回一行数据的列表桩，保证操作列真实渲染 */
+  function rowsApi() {
+    return createModelApi({
+      list: vi.fn(async () => ({ rows: [{ id: 1, name: 'a' }], total: 1 })),
+    })
+  }
+
+  /** 页面内按钮文案（去空白） */
+  function labelsOf(wrapper: ReturnType<typeof mount>) {
+    return wrapper.findAll('.pro-table button').map((button) => button.text().replace(/\s/g, ''))
+  }
+
+  it('viewer 在 users 页只剩「查看」，无新增 / 批删 / 编辑 / 删除', async () => {
+    const model = createModelDef({
+      permissions: ['add', 'edit', 'delete', 'view', 'batchDelete'],
+    })
+    const wrapper = await mountPage(model, rowsApi(), {}, viewer)
+
+    // 无新增主按钮、无批删（batchDelete 被 ∩ 过滤后勾选列也不出现）
+    expect(wrapper.find('.pro-table .ant-btn-primary').exists()).toBe(false)
+    // 操作列只剩查看
+    const links = wrapper.findAll('tbody .ant-btn-link')
+    expect(links.map((button) => button.text().replace(/\s/g, ''))).toEqual([
+      i18n.global.t('modelCrud.view'),
+    ])
+
+    wrapper.unmount()
+  })
+
+  it('viewer 在 tasks 页无新增 / 导入按钮', async () => {
+    const wrapper = await mountPage(tasksModel, createModelApi(), {}, viewer)
+    const labels = labelsOf(wrapper)
+
+    expect(labels).not.toContain(i18n.global.t('modelCrud.add'))
+    expect(labels).not.toContain(i18n.global.t('modelCrud.import'))
+
+    wrapper.unmount()
+  })
+
+  it('viewer 在 invoices 页无导出按钮，保留查看', async () => {
+    const wrapper = await mountPage(invoicesModel, rowsApi(), {}, viewer)
+    const labels = labelsOf(wrapper)
+
+    expect(labels).not.toContain(i18n.global.t('modelCrud.export'))
+    expect(labels).toContain(i18n.global.t('modelCrud.view'))
 
     wrapper.unmount()
   })

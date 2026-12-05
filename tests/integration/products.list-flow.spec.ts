@@ -38,6 +38,7 @@ import { productsModel } from '@/modules/products/model'
 import { seedProducts } from '../../mock/seed.ts'
 
 import { createTestHttp } from '../helpers/httpClient'
+import { createAuthPinia } from '../helpers/auth'
 import { setupMswServer } from '../helpers/msw'
 
 const server = setupMswServer()
@@ -141,7 +142,7 @@ async function mountPage() {
 
   const wrapper = mount(ModelCrudPage, {
     props: { model: productsModel, api },
-    global: { plugins: [i18n, router] },
+    global: { plugins: [i18n, router, createAuthPinia()] },
   })
   const tableCrud = wrapper.getComponent(ProCrudPage).vm.crud
   await waitForIdle(tableCrud)

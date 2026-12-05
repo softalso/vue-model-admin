@@ -3,6 +3,7 @@
  *
  * 登录与登出都跳过 401 自动续期；登录失败保持静默，由登录页就地展示错误。
  */
+import type { MenuKey } from '@/types/menu'
 import { request } from './http'
 
 export interface AuthUser {
@@ -11,6 +12,9 @@ export interface AuthUser {
   name: string
   avatar?: string
   role: 'admin' | 'viewer'
+  /** 角色可进入的菜单集合（服务端按角色解析后下发） */
+  menus: MenuKey[]
+  /** 动作权限码；保持 wire 形状 `string[]`，对后端未知码宽容 */
   permissions: string[]
 }
 

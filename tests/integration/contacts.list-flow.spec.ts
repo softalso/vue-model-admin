@@ -31,6 +31,7 @@ import { i18n } from '@/locales'
 import ContactsView from '@/modules/contacts/ContactsView.vue'
 import { seedContacts } from '../../mock/seed.ts'
 
+import { createAuthPinia } from '../helpers/auth'
 import { setupMswServer } from '../helpers/msw'
 
 const server = setupMswServer()
@@ -95,7 +96,9 @@ async function mountView() {
   await router.push('/contacts')
   await router.isReady()
 
-  const wrapper = mount(ContactsView, { global: { plugins: [i18n, router] } })
+  const wrapper = mount(ContactsView, {
+    global: { plugins: [i18n, router, createAuthPinia()] },
+  })
   const tableCrud = wrapper.getComponent(ProCrudPage).vm.crud
   await vi.waitFor(() => expect(tableCrud.loading.value).toBe(false), { timeout: 5000 })
   return { wrapper, tableCrud }

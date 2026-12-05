@@ -27,6 +27,11 @@ import type { FieldDef, ModelDef, ModelPermission } from '@/models/types'
 export interface UseModelCrudOptions {
   model: MaybeRefOrGetter<ModelDef>
   api: MaybeRefOrGetter<ModelApi<{ id: number }>>
+  /**
+   * 有效动作权限（通常是页面计算的「模型声明 ∩ 用户权限」）。
+   * 一旦传入即以它为准；未传时回退 `model.permissions`，保证引擎可独立测试。
+   */
+  permissions?: MaybeRefOrGetter<readonly ModelPermission[]>
 }
 
 /** 行拖拽代理所需最小形状（与 ProTableExpose 的泛型解耦） */
@@ -103,10 +108,13 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
   const api = computed(() => toValue(options.api))
   const rowKey = computed(() => model.value.rowKey ?? 'id')
 
-  // ---- 按钮权限：白名单显式声明，缺省空数组 = 只读 ----
-  // 留后端口：后续对接后端时，把 permissions 换成 Ref/响应式/请求结果仍未此形状，
-  // 下面全部 canXxx 派生访问点与页面消费都不需要改。
-  const permissions = computed<readonly ModelPermission[]>(() => model.value.permissions ?? [])
+  // ---- 按钮权限：有效权限白名单，缺省空数组 = 只读 ----
+  // 页面可注入「模型声明 ∩ 用户权限」的响应式结果；未注入时维持模型声明原行为。
+  const permissions = computed<readonly ModelPermission[]>(() =>
+    options.permissions !== undefined
+      ? toValue(options.permissions)
+      : (model.value.permissions ?? []),
+  )
 
   const can = (perm: ModelPermission) => new Set(permissions.value).has(perm)
   const canCreate = computed(() => can('add'))

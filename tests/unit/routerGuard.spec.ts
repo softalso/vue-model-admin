@@ -19,6 +19,7 @@ const admin: AuthUser = {
   username: 'admin',
   name: '管理员',
   role: 'admin',
+  menus: ['model.users', 'model.orders'],
   permissions: ['view'],
 }
 
@@ -33,7 +34,15 @@ function makeRouter(): Router {
       {
         path: '/',
         component: Stub,
-        children: [{ path: 'models/users', name: 'model-users', component: Stub }],
+        children: [
+          {
+            path: 'models/users',
+            name: 'model-users',
+            component: Stub,
+            meta: { menuKey: 'model.users' },
+          },
+          { path: 'forbidden', name: 'forbidden', component: Stub },
+        ],
       },
     ],
   })
@@ -83,5 +92,36 @@ describe('installAuthGuard', () => {
     await router.push('/login')
 
     expect(router.currentRoute.value.name).toBe('home')
+  })
+
+  it('缺少菜单键时跳 forbidden 并携带来源路径', async () => {
+    localStorage.setItem('token', 'a1')
+    api.fetchMe.mockResolvedValue({ ...admin, menus: [] })
+    const router = makeRouter()
+
+    await router.push('/models/users')
+
+    expect(router.currentRoute.value.name).toBe('forbidden')
+    expect(router.currentRoute.value.query.from).toBe('/models/users')
+  })
+
+  it('拥有菜单键时放行模型页', async () => {
+    localStorage.setItem('token', 'a1')
+    api.fetchMe.mockResolvedValue(admin)
+    const router = makeRouter()
+
+    await router.push('/models/users')
+
+    expect(router.currentRoute.value.name).toBe('model-users')
+  })
+
+  it('forbidden 页面本身不需要菜单键，避免循环重定向', async () => {
+    localStorage.setItem('token', 'a1')
+    api.fetchMe.mockResolvedValue({ ...admin, menus: [] })
+    const router = makeRouter()
+
+    await router.push('/forbidden')
+
+    expect(router.currentRoute.value.name).toBe('forbidden')
   })
 })

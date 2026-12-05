@@ -77,6 +77,7 @@ describe('LoginView', () => {
       username: 'admin',
       name: '管理员',
       role: 'admin',
+      menus: [],
       permissions: [],
     })
 

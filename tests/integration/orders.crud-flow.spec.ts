@@ -36,6 +36,7 @@ import { ordersModel } from '@/modules/orders/model'
 import { seedOrders } from '../../mock/seed.ts'
 
 import { createTestHttp } from '../helpers/httpClient'
+import { createAuthPinia } from '../helpers/auth'
 import { setupMswServer } from '../helpers/msw'
 
 interface SearchCondition {
@@ -187,7 +188,7 @@ async function mountPage() {
 
   const wrapper = mount(ModelCrudPage, {
     props: { model: ordersModel, api },
-    global: { plugins: [i18n, router] },
+    global: { plugins: [i18n, router, createAuthPinia()] },
   })
   const tableCrud = wrapper.getComponent(ProCrudPage).vm.crud
   await waitForIdle(tableCrud)

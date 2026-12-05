@@ -49,14 +49,52 @@
 | 能力     | 说明                                                                                                                           | 位置                                              |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
 | 登录页   | `/login` 独立免壳路由，左侧品牌区 + 右侧玻璃卡表单，随全局主题切换；表单带必填校验与内联错误提示                               | `src/views/LoginView.vue`                         |
-| 演示账号 | `admin / admin123`（管理员，全权限）、`viewer / viewer123`（只读，`['view']`）                                                 | `mock/auth.ts`                                    |
+| 演示账号 | `admin / admin123`（管理员，全部菜单 + 全部动作码）、`viewer / viewer123`（只读，全部菜单 + `['view']`）                       | `mock/auth.ts`                                    |
 | 会话存储 | Bearer Access Token + Refresh Token，存 `localStorage`，key 为 `token` / `refresh-token`；用户信息只在内存，刷新后由 `me` 恢复 | `src/api/authStorage.ts` / `src/stores/auth.ts`   |
 | 路由守卫 | 受保护路由未登录跳 `/login?redirect=...`，登录成功回跳；已登录访问 `/login` 重定向首页；未知路径进 404                         | `src/router/guard.ts`                             |
 | 接口鉴权 | Mock 默认开启（`MOCK_AUTH !== '0'`）对 `/api/*` 校验 Bearer；登录/刷新接口与文件 GET 白名单除外                                | `mock/auth.ts` / `mock/routes.ts`                 |
 | 401 治理 | 首个 401 单飞静默刷新并重放一次；刷新失败或重放再次 401 触发会话过期：清理登录态并跳登录页                                     | `src/api/core/http.ts` / `src/api/authRefresh.ts` |
 | 登出     | 调用服务端登出后清理本地 token 与用户信息，回到登录页                                                                          | `src/stores/auth.ts` / `AppUserMenu.vue`          |
 
-> **安全边界（模板演示）**：权限码当前只随用户返回、不参与菜单/路由过滤；token 存 `localStorage` 存在 XSS 暴露面；文件 GET 为公开接口。接入真实后端时应替换为 HttpOnly Cookie / 服务端权限校验等方案。
+> **安全边界（模板演示）**：前端菜单与按钮只用于 UX，真正强制点在 Mock/真实后端；token 存 `localStorage` 存在 XSS 暴露面；文件 GET 为公开接口。接入真实后端时应替换为 HttpOnly Cookie / 服务端权限校验等方案。
+
+## 权限与角色（RBAC）
+
+两层最小闭环：**菜单/页面访问** 与 **按钮动作** 使用两套独立标识，不能混用。
+
+| 层            | 标识                         | 单一来源                  | 生效位置                                                  |
+| ------------- | ---------------------------- | ------------------------- | --------------------------------------------------------- |
+| 菜单 / 页面   | `MenuKey`（`model.<table>`） | `src/types/menu.ts`       | 侧栏菜单过滤、路由 `meta.menuKey` 守卫、Mock GET/查询接口 |
+| 按钮 / 写操作 | `PermissionCode`（动作码）   | `src/types/permission.ts` | `ModelDef.permissions ∩ 用户 permissions`、Mock 写接口    |
+
+> 关键澄清：`view` 只表示「查看详情」按钮，不是页面访问权限；页面访问只由 `MenuKey` 决定。
+
+**动作码**：`view` / `add` / `edit` / `delete` / `batchDelete` / `import` / `export`，跨模型共享；某模型实际展示哪些按钮，由 `ModelDef.permissions` 声明。
+
+**演示账号与预期行为**
+
+| 账号               | 角色     | menus           | permissions     | 预期表现                                         |
+| ------------------ | -------- | --------------- | --------------- | ------------------------------------------------ |
+| `admin/admin123`   | `admin`  | 全部 8 个菜单键 | 全部 7 个动作码 | 菜单全量、按钮按模型声明全量、所有写接口 200     |
+| `viewer/viewer123` | `viewer` | 全部 8 个菜单键 | `['view']`      | 可浏览所有模型页；仅「查看」按钮；所有写接口 403 |
+
+**Mock 授权矩阵**（认证 401 → 菜单/动作 403 → 表语义如只读表 405）：
+
+| 请求                          | 所需条件                  |
+| ----------------------------- | ------------------------- |
+| `GET /api/<table>`            | `menuKey = model.<table>` |
+| `POST /api/<table>/search`    | `menuKey = model.<table>` |
+| `GET /api/<table>/options/*`  | `menuKey = model.<table>` |
+| `POST /api/<table>`           | `add`                     |
+| `PUT /api/<table>/:id`        | `edit`                    |
+| `DELETE /api/<table>/:id`     | `delete`                  |
+| `DELETE /api/<table>?ids=...` | `batchDelete`             |
+| `POST /api/files`             | 仅登录                    |
+
+- 无权限统一返回 HTTP 403 `{ code: 403, message: '无权限执行该操作' }`。
+- 缺少菜单键的用户：侧栏隐藏对应入口；直接访问 `/models/<table>` 进入 `/forbidden`（403 页面）。
+- `MOCK_AUTH=0` 时认证与授权同时关闭，既有集成测试行为不变。
+- 角色仍由 Mock 静态配置；本期不做角色管理 UI、菜单 CRUD、运行期动态授权与资源级动作码。
 
 ## CRUD 模板体系
 
@@ -141,7 +179,7 @@
 
 | 能力       | 说明                                                                                                                              |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 按钮权限   | `permissions` 白名单：`add` / `edit` / `delete` / `view` / `import` / `export` / `batchDelete`，缺省 `[]` 即纯只读                |
+| 按钮权限   | `permissions` 白名单：`add` / `edit` / `delete` / `view` / `import` / `export` / `batchDelete`；实际按钮 = 模型声明 ∩ 用户动作码  |
 | 勾选与批删 | `selectable` 开启勾选；存在 `batchDelete` 时强制开启。勾选跨页保留                                                                |
 | 行拖拽     | `sortable: { mode: 'handle' \| 'row' }`，仅本地重排，不持久化                                                                     |
 | 详情弹窗   | `view` 权限开放「查看」，详情展示全量字段（含 `hidden`），`detailable:false` 可摘除敏感字段，`detailOptions.hideEmpty` 可收起空行 |

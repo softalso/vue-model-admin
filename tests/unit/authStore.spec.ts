@@ -12,13 +12,16 @@ vi.mock('@/api/auth', () => api)
 
 import type { AuthUser } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
+import { ALL_MENU_KEYS } from '@/types/menu'
+import { ALL_PERMISSION_CODES, type PermissionCode } from '@/types/permission'
 
 const admin: AuthUser = {
   id: 1,
   username: 'admin',
   name: '管理员',
   role: 'admin',
-  permissions: ['view', 'add', 'edit', 'delete'],
+  menus: [...ALL_MENU_KEYS],
+  permissions: [...ALL_PERMISSION_CODES],
 }
 
 beforeEach(() => {
@@ -85,5 +88,57 @@ describe('useAuthStore', () => {
     expect(store.user).toBeNull()
     expect(store.isAuthenticated).toBe(false)
     expect(localStorage.getItem('token')).toBeNull()
+  })
+})
+
+describe('菜单与动作权限判定', () => {
+  it('按 menus / permissions 判定，未知码不命中', () => {
+    const store = useAuthStore()
+    store.user = {
+      ...admin,
+      menus: ['model.users', 'model.orders'],
+      permissions: ['view', 'add'],
+    }
+
+    expect(store.hasMenu('model.users')).toBe(true)
+    expect(store.hasMenu('model.logs')).toBe(false)
+    expect(store.hasPermission('view')).toBe(true)
+    expect(store.hasPermission('delete')).toBe(false)
+    // 后端若下发未知码，Set 自然不命中
+    expect(store.hasPermission('superAdmin' as PermissionCode)).toBe(false)
+  })
+
+  it('批量判定遵循 some / every 语义', () => {
+    const store = useAuthStore()
+    store.user = { ...admin, permissions: ['view', 'edit'] }
+
+    expect(store.hasAnyPermission(['add', 'edit'])).toBe(true)
+    expect(store.hasAnyPermission(['add', 'delete'])).toBe(false)
+    expect(store.hasAllPermissions(['view', 'edit'])).toBe(true)
+    expect(store.hasAllPermissions(['view', 'delete'])).toBe(false)
+    expect(store.hasAllPermissions([])).toBe(true)
+  })
+
+  it('未登录时菜单与动作全部为 false', () => {
+    const store = useAuthStore()
+
+    expect(store.hasMenu('model.users')).toBe(false)
+    expect(store.hasPermission('view')).toBe(false)
+    expect(store.hasAnyPermission(['view'])).toBe(false)
+    expect(store.hasAllPermissions(['view'])).toBe(false)
+  })
+
+  it('登出清理后权限自动收敛', async () => {
+    api.logoutApi.mockResolvedValue(undefined)
+    const store = useAuthStore()
+    store.user = admin
+    store.accessToken = 'a1'
+
+    await store.logout()
+
+    expect(store.menuSet.size).toBe(0)
+    expect(store.permissionSet.size).toBe(0)
+    expect(store.hasMenu('model.users')).toBe(false)
+    expect(store.hasPermission('view')).toBe(false)
   })
 })

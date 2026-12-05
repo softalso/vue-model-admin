@@ -11,6 +11,7 @@
  */
 import type { ColProps, Rule, TableColumnType } from 'antdv-next'
 import type { SearchField } from '@/c/pro-search/types'
+import type { PermissionCode } from '@/types/permission'
 
 /**
  * 表单控件默认的时间值格式：控件产出与 fromWire 回填共用同一份常量，
@@ -193,22 +194,13 @@ export interface FieldDef {
   formRules?: Rule[]
 }
 
-/** 模型按钮权限：显式白名单，缺省 = 空数组 = 纯只读 */
-export type ModelPermission =
-  /** 新增（工具栏「新增」按钮 → 打开创建表单） */
-  | 'add'
-  /** 编辑（操作列「编辑」按钮 → 打开编辑表单） */
-  | 'edit'
-  /** 删除（操作列「删除」+ 批量删除的确认流程） */
-  | 'delete'
-  /** 查看详情（操作列「查看」按钮 → 打开详情弹窗） */
-  | 'view'
-  /** 导入（工具栏「导入」按钮；当前为占位提示，待接入真实导入流程） */
-  | 'import'
-  /** 导出（工具栏「导出」按钮；当前为占位提示，待接入真实导出流程） */
-  | 'export'
-  /** 批量删除（工具栏，选中行时出现；存在该权限 → 强制开启勾选列） */
-  | 'batchDelete'
+/**
+ * 模型按钮权限：显式白名单，缺省 = 空数组 = 纯只读。
+ *
+ * 动作码定义收敛到 `src/types/permission.ts`（跨模型共享），这里保留别名
+ * 以维持现有模块 import 不破坏。
+ */
+export type ModelPermission = PermissionCode
 
 /**
  * 模型按钮权限来源：

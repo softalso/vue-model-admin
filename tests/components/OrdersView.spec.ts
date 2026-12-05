@@ -18,6 +18,7 @@ import { i18n } from '@/locales'
 import OrdersView from '@/modules/orders/OrdersView.vue'
 import { seedOrders } from '../../mock/seed.ts'
 
+import { createAuthPinia } from '../helpers/auth'
 import { setupMswServer } from '../helpers/msw'
 
 const server = setupMswServer()
@@ -57,7 +58,9 @@ async function mountView() {
   await router.push('/models/orders')
   await router.isReady()
 
-  const wrapper = mount(OrdersView, { global: { plugins: [i18n, router] } })
+  const wrapper = mount(OrdersView, {
+    global: { plugins: [i18n, router, createAuthPinia()] },
+  })
   const page = wrapper.getComponent(ModelCrudPage)
   const tableCrud = wrapper.getComponent(ProCrudPage).vm.crud
   await vi.waitFor(() => expect(tableCrud.loading.value).toBe(false), { timeout: 3000 })

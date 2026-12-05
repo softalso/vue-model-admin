@@ -16,6 +16,7 @@ interface AuthUser {
   username: string
   name: string
   role: 'admin' | 'viewer'
+  menus: string[]
   permissions: string[]
 }
 
@@ -65,6 +66,7 @@ describe('登录', () => {
     expect(payload.refreshToken).toEqual(expect.any(String))
     expect(payload.expiresIn).toBeGreaterThan(0)
     expect(payload.user).toMatchObject({ username: 'admin', role: 'admin' })
+    expect(payload.user.menus).toHaveLength(8)
     expect(payload).not.toHaveProperty('password')
   })
 

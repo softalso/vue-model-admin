@@ -19,6 +19,9 @@ export interface MockAuthUser {
   username: string
   name: string
   role: 'admin' | 'viewer'
+  /** 可进入的菜单键（`model.<table>`）；沿用前端命名约定，不反向依赖 src 类型 */
+  menus: string[]
+  /** 动作权限码 */
   permissions: string[]
 }
 
@@ -38,7 +41,19 @@ interface RefreshSession {
   expiresAt: number
 }
 
-const ALL_PERMISSIONS = ['add', 'edit', 'delete', 'view', 'batchDelete', 'import', 'export']
+const ALL_PERMISSIONS = ['view', 'add', 'edit', 'delete', 'batchDelete', 'import', 'export']
+
+/** 全部菜单键（与 src/types/menu.ts 的 MenuKey 保持一致） */
+const ALL_MENUS = [
+  'model.users',
+  'model.orders',
+  'model.products',
+  'model.contacts',
+  'model.articles',
+  'model.invoices',
+  'model.tasks',
+  'model.logs',
+]
 
 const ACCOUNTS: Account[] = [
   {
@@ -48,6 +63,7 @@ const ACCOUNTS: Account[] = [
       username: 'admin',
       name: '管理员',
       role: 'admin',
+      menus: ALL_MENUS,
       permissions: ALL_PERMISSIONS,
     },
   },
@@ -58,6 +74,7 @@ const ACCOUNTS: Account[] = [
       username: 'viewer',
       name: '只读用户',
       role: 'viewer',
+      menus: ALL_MENUS,
       permissions: ['view'],
     },
   },
@@ -131,6 +148,16 @@ function tokenOf(req: IncomingMessage): string | null {
   if (typeof header !== 'string' || !header.startsWith('Bearer ')) return null
   const token = header.slice('Bearer '.length).trim()
   return token || null
+}
+
+/** 是否可进入指定菜单（`model.<table>`） */
+export function hasMenu(user: MockAuthUser, menuKey: string): boolean {
+  return user.menus.includes(menuKey)
+}
+
+/** 是否拥有指定动作权限码 */
+export function hasPermission(user: MockAuthUser, code: string): boolean {
+  return user.permissions.includes(code)
 }
 
 /** 校验 access token：有效则返回用户，并顺手清理过期项 */

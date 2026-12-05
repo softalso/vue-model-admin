@@ -18,6 +18,7 @@ import { usersModel } from '@/modules/users/model'
 import UsersView from '@/modules/users/UsersView.vue'
 import { seedUsers } from '../../mock/seed.ts'
 
+import { createAuthPinia } from '../helpers/auth'
 import { setupMswServer } from '../helpers/msw'
 
 const server = setupMswServer()
@@ -55,7 +56,9 @@ async function mountView() {
   await router.push('/models/users')
   await router.isReady()
 
-  const wrapper = mount(UsersView, { global: { plugins: [i18n, router] } })
+  const wrapper = mount(UsersView, {
+    global: { plugins: [i18n, router, createAuthPinia()] },
+  })
   const tableCrud = wrapper.getComponent(ProCrudPage).vm.crud
   await vi.waitFor(() => expect(tableCrud.loading.value).toBe(false), { timeout: 3000 })
   return { wrapper, tableCrud }

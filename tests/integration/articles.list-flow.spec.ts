@@ -34,6 +34,7 @@ import { articlesFields, articlesModel } from '@/modules/articles/model'
 import ArticlesView from '@/modules/articles/ArticlesView.vue'
 import { seedArticles } from '../../mock/seed.ts'
 
+import { createAuthPinia } from '../helpers/auth'
 import { setupMswServer } from '../helpers/msw'
 
 const server = setupMswServer()
@@ -98,7 +99,9 @@ async function mountView() {
   await router.push('/articles')
   await router.isReady()
 
-  const wrapper = mount(ArticlesView, { global: { plugins: [i18n, router] } })
+  const wrapper = mount(ArticlesView, {
+    global: { plugins: [i18n, router, createAuthPinia()] },
+  })
   const tableCrud = wrapper.getComponent(ProCrudPage).vm.crud
   await vi.waitFor(() => expect(tableCrud.loading.value).toBe(false), { timeout: 5000 })
   return { wrapper, tableCrud }

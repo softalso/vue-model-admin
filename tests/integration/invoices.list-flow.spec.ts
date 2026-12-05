@@ -36,6 +36,7 @@ import { invoicesModel } from '@/modules/invoices/model'
 import { seedInvoices } from '../../mock/seed.ts'
 
 import { createTestHttp } from '../helpers/httpClient'
+import { createAuthPinia } from '../helpers/auth'
 import { setupMswServer } from '../helpers/msw'
 
 const server = setupMswServer()
@@ -95,7 +96,7 @@ async function mountPage() {
 
   const wrapper = mount(ModelCrudPage, {
     props: { model: invoicesModel, api },
-    global: { plugins: [i18n, router] },
+    global: { plugins: [i18n, router, createAuthPinia()] },
   })
   const tableCrud = wrapper.getComponent(ProCrudPage).vm.crud
   await waitForIdle(tableCrud)

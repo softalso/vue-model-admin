@@ -1,3 +1,5 @@
+import { useAuthStore } from '@/stores/auth'
+import type { MenuKey } from '@/types/menu'
 import {
   AccountBookOutlined,
   CheckCircleOutlined,
@@ -79,28 +81,42 @@ function toPlain(nodes: AppMenuNode[]): PlainMenuNode[] {
 export function useAppMenu() {
   const { t } = useI18n()
   const route = useRoute()
+  const auth = useAuthStore()
+
+  /** 按角色菜单键过滤叶子；空分组整体隐藏，分组全空时 /models 节点也隐藏 */
+  const visibleGroups = computed(() =>
+    MODEL_GROUPS.map((group) => ({
+      ...group,
+      members: group.members.filter((modelKey) => auth.hasMenu(`model.${modelKey}` as MenuKey)),
+    })).filter((group) => group.members.length > 0),
+  )
 
   /** 含图标的完整菜单树 */
-  const menuTree = computed<AppMenuNode[]>(() => [
-    { key: '/', label: t('nav.home'), icon: HomeOutlined },
-    { key: '/about', label: t('nav.about'), icon: InfoCircleOutlined },
-    {
-      key: '/models',
-      label: t('nav.models'),
-      icon: TableOutlined,
-      children: MODEL_GROUPS.map((group) => ({
-        key: group.key,
-        label: t(group.labelKey),
-        icon: group.icon,
-        children: group.members.map((modelKey) => ({
-          key: `/models/${modelKey}`,
-          // 表名统一走 t('model.<key>')，与路由 meta.titleKey 同源，供菜单/面包屑/多页签共用
-          label: t(`model.${modelKey}`),
-          icon: MODEL_ICONS[modelKey],
+  const menuTree = computed<AppMenuNode[]>(() => {
+    const nodes: AppMenuNode[] = [
+      { key: '/', label: t('nav.home'), icon: HomeOutlined },
+      { key: '/about', label: t('nav.about'), icon: InfoCircleOutlined },
+    ]
+    if (visibleGroups.value.length > 0) {
+      nodes.push({
+        key: '/models',
+        label: t('nav.models'),
+        icon: TableOutlined,
+        children: visibleGroups.value.map((group) => ({
+          key: group.key,
+          label: t(group.labelKey),
+          icon: group.icon,
+          children: group.members.map((modelKey) => ({
+            key: `/models/${modelKey}`,
+            // 表名统一走 t('model.<key>')，与路由 meta.titleKey 同源，供菜单/面包屑/多页签共用
+            label: t(`model.${modelKey}`),
+            icon: MODEL_ICONS[modelKey],
+          })),
         })),
-      })),
-    },
-  ])
+      })
+    }
+    return nodes
+  })
 
   /** 供 antd Menu 渲染的纯数据（无 icon 字段） */
   const menuItems = computed<PlainMenuNode[]>(() => toPlain(menuTree.value))

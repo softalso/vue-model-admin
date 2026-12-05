@@ -40,6 +40,7 @@ import { usersModel } from '@/modules/users/model'
 import { seedUsers } from '../../mock/seed.ts'
 
 import { createTestHttp } from '../helpers/httpClient'
+import { createAuthPinia } from '../helpers/auth'
 import { setupMswServer } from '../helpers/msw'
 
 const server = setupMswServer()
@@ -79,7 +80,7 @@ async function mountPage() {
 
   const wrapper = mount(ModelCrudPage, {
     props: { model: usersModel, api },
-    global: { plugins: [i18n, router] },
+    global: { plugins: [i18n, router, createAuthPinia()] },
   })
 
   return { wrapper, tableCrud: wrapper.getComponent(ProCrudPage).vm.crud }

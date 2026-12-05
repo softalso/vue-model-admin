@@ -155,6 +155,7 @@ import ModelDetailModal from '@/c/model-crud/detail/ModelDetailModal.vue'
 import ModelFormModal from '@/c/model-crud/form/ModelFormModal.vue'
 import { useModelCrud } from '@/c/model-crud/useModelCrud'
 import { useApp } from '@/composables/app'
+import { useAuthStore } from '@/stores/auth'
 import type { ModelApi } from '@/api/model'
 import type { FormLayoutItem, ModelDef } from '@/models/types'
 
@@ -179,7 +180,21 @@ const { t } = useI18n()
 const { message } = useApp()
 const attrs = useAttrs()
 
-const crud = useModelCrud({ model: () => props.model, api: () => props.api })
+const auth = useAuthStore()
+
+/**
+ * 按钮有效权限 = 模型声明（支持什么） ∩ 用户动作权限（能做什么）。
+ * 前端只用于 UX；真正的强制点在 Mock/真实后端。
+ */
+const effectivePermissions = computed(() =>
+  (props.model.permissions ?? []).filter((code) => auth.hasPermission(code)),
+)
+
+const crud = useModelCrud({
+  model: () => props.model,
+  api: () => props.api,
+  permissions: effectivePermissions,
+})
 const crudPageRef = ref<ProCrudPageExpose>()
 const formModalRef = ref<InstanceType<typeof ModelFormModal>>()
 const detailModalRef = ref<InstanceType<typeof ModelDetailModal>>()
