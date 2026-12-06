@@ -1,0 +1,262 @@
+<template>
+  <a-card variant="borderless">
+    <ProTable
+      :columns="columns"
+      :data-source="roles"
+      :loading="loading"
+      :pagination="false"
+      row-key="id"
+      size="middle"
+      :scroll="{ x: 960 }"
+      bordered
+      show-column-settings
+      column-resizable
+    >
+      <template #toolbar-left>
+        <span class="text-ant-text-secondary text-sm">
+          {{ t('system.roles.total', { count: roles.length }) }}
+        </span>
+      </template>
+      <template #toolbar>
+        <a-button v-if="canAdd" type="primary" size="small" @click="openCreate">
+          {{ t('system.roles.create') }}
+        </a-button>
+      </template>
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'menus'">{{ record.menus.length }}</template>
+        <template v-else-if="column.key === 'permissions'">{{
+          record.permissions.length
+        }}</template>
+        <template v-else-if="column.key === 'members'">{{ record.memberCount }}</template>
+        <template v-else-if="column.key === 'type'">
+          <a-tag :color="record.system ? 'blue' : 'default'">
+            {{ record.system ? t('system.roles.systemTag') : t('system.roles.customTag') }}
+          </a-tag>
+        </template>
+        <template v-else-if="column.key === 'operation'">
+          <a-space wrap :size="4">
+            <a-button type="link" size="small" :disabled="!canEdit" @click="openEdit(record)">
+              {{ t('modelCrud.edit') }}
+            </a-button>
+            <a-button type="link" size="small" :disabled="!canAdd" @click="openCopy(record)">
+              {{ t('system.roles.copy') }}
+            </a-button>
+            <a-button
+              type="link"
+              size="small"
+              danger
+              :disabled="!canDelete || record.system"
+              @click="openDelete(record)"
+            >
+              {{ t('modelCrud.delete') }}
+            </a-button>
+            <a-button type="link" size="small" @click="openMembers">
+              {{ t('system.roles.members') }}
+            </a-button>
+          </a-space>
+        </template>
+      </template>
+    </ProTable>
+
+    <RoleEditorModal
+      v-model:open="editorOpen"
+      :mode="editorMode"
+      :role="editorRole"
+      :meta="meta"
+      :readonly="editorMode === 'edit' && editorRole?.code === 'admin'"
+      :submitting="submitting"
+      @submit="onSubmit"
+    />
+
+    <a-modal
+      v-model:open="deleteOpen"
+      :title="t('modelCrud.deleteConfirmTitle')"
+      :confirm-loading="deletingBusy"
+      centered
+      @ok="confirmDelete"
+    >
+      <p>{{ t('system.roles.deleteConfirm', { name: deleting?.name ?? '' }) }}</p>
+      <template v-if="deleting && deleting.memberCount > 0">
+        <p class="text-ant-text-secondary mt-2 text-sm">
+          {{ t('system.roles.deleteMembersHint', { count: deleting.memberCount }) }}
+        </p>
+        <a-select
+          v-model:value="transferTo"
+          class="mt-2 w-full"
+          :options="transferOptions"
+          :placeholder="t('system.roles.transferTo')"
+        />
+      </template>
+    </a-modal>
+
+    <AccountRoleDrawer
+      v-model:open="membersOpen"
+      :roles="roles"
+      :can-edit="canEdit"
+      @changed="onAccountChanged"
+    />
+  </a-card>
+</template>
+
+<script setup lang="ts">
+import type { TableColumnsType } from 'antdv-next'
+import { useI18n } from 'vue-i18n'
+
+import ProTable from '@/c/pro-table/ProTable.vue'
+import { useApp } from '@/composables/app'
+import { useAuthStore } from '@/stores/auth'
+
+import AccountRoleDrawer from './AccountRoleDrawer.vue'
+import RoleEditorModal from './RoleEditorModal.vue'
+import { createRole, deleteRole, fetchRoleMeta, fetchRoles, updateRole } from './api'
+import type { AccountRow, Role, RoleEditorMode, RoleMeta, RolePayload } from './types'
+
+defineOptions({ name: 'RolesView' })
+
+const { t } = useI18n()
+const { message } = useApp()
+const auth = useAuthStore()
+
+const roles = ref<Role[]>([])
+const meta = ref<RoleMeta | null>(null)
+const loading = ref(false)
+
+const editorOpen = ref(false)
+const editorMode = ref<RoleEditorMode>('create')
+const editorRole = ref<Role | null>(null)
+const submitting = ref(false)
+
+const deleteOpen = ref(false)
+const deleting = ref<Role | null>(null)
+const transferTo = ref<string>()
+const deletingBusy = ref(false)
+
+const membersOpen = ref(false)
+
+const canAdd = computed(() => auth.hasPermission('add', 'system.roles'))
+const canEdit = computed(() => auth.hasPermission('edit', 'system.roles'))
+const canDelete = computed(() => auth.hasPermission('delete', 'system.roles'))
+
+const columns = computed<TableColumnsType>(() => [
+  { title: t('system.roles.code'), dataIndex: 'code', key: 'code', width: 150 },
+  { title: t('system.roles.name'), dataIndex: 'name', key: 'name', width: 180 },
+  { title: t('system.roles.menus'), key: 'menus', width: 100, align: 'center' },
+  { title: t('system.roles.permissions'), key: 'permissions', width: 100, align: 'center' },
+  { title: t('system.roles.members'), key: 'members', width: 100, align: 'center' },
+  { title: t('system.roles.type'), key: 'type', width: 100 },
+  { title: t('system.roles.operation'), key: 'operation', width: 300 },
+])
+
+const transferOptions = computed(() =>
+  roles.value
+    .filter((role) => role.id !== deleting.value?.id)
+    .map((role) => ({ label: `${role.name}（${role.code}）`, value: role.code })),
+)
+
+async function loadRoles(): Promise<void> {
+  loading.value = true
+  try {
+    roles.value = await fetchRoles()
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadMeta(): Promise<void> {
+  meta.value = await fetchRoleMeta()
+}
+
+/**
+ * 角色变更后的统一收尾：
+ * 1. 当前账号受影响时先刷新会话——菜单 / 按钮 / 页签清理与越权跳转都由 auth.user 变化驱动；
+ * 2. 刷新后若仍有 system.roles:view 才拉列表；被自己收回权限时不再发注定 403 的请求，
+ *    避免列表请求失败中断后续逻辑（也避免重复弹无权限提示）。
+ */
+async function reloadAfterMutation(refreshSession: boolean): Promise<void> {
+  if (refreshSession) await auth.refreshUser()
+  if (auth.hasPermission('view', 'system.roles')) {
+    await loadRoles().catch(() => undefined)
+  }
+}
+
+onMounted(() => {
+  void loadRoles()
+  void loadMeta()
+})
+
+function openCreate(): void {
+  editorMode.value = 'create'
+  editorRole.value = null
+  editorOpen.value = true
+}
+
+function openEdit(target: unknown): void {
+  editorMode.value = 'edit'
+  editorRole.value = target as Role
+  editorOpen.value = true
+}
+
+function openCopy(target: unknown): void {
+  editorMode.value = 'copy'
+  editorRole.value = target as Role
+  editorOpen.value = true
+}
+
+async function onSubmit(payload: RolePayload): Promise<void> {
+  submitting.value = true
+  try {
+    let saved: Role
+    if (editorMode.value === 'edit' && editorRole.value) {
+      saved = await updateRole(editorRole.value.id, {
+        name: payload.name,
+        menus: payload.menus,
+        permissions: payload.permissions,
+      })
+    } else {
+      saved = await createRole(payload)
+    }
+    message.success(t('system.roles.saveSuccess'))
+    editorOpen.value = false
+    // 编辑的是当前账号所属角色时先刷新会话，再决定是否还能拉列表
+    await reloadAfterMutation(auth.user?.role === saved.code)
+  } finally {
+    submitting.value = false
+  }
+}
+
+function openDelete(target: unknown): void {
+  const role = target as Role
+  deleting.value = role
+  transferTo.value = undefined
+  deleteOpen.value = true
+}
+
+async function confirmDelete(): Promise<void> {
+  const role = deleting.value
+  if (!role) return
+  if (role.memberCount > 0 && !transferTo.value) {
+    message.error(t('system.roles.transferRequired'))
+    return
+  }
+  deletingBusy.value = true
+  // 删除的可能正是当前账号所属角色（迁移后删除），会话需要跟着换绑
+  const affectsCurrentUser = auth.user?.role === role.code
+  try {
+    await deleteRole(role.id, transferTo.value)
+    message.success(t('system.roles.deleteSuccess'))
+    deleteOpen.value = false
+    await reloadAfterMutation(affectsCurrentUser)
+  } finally {
+    deletingBusy.value = false
+  }
+}
+
+function openMembers(): void {
+  membersOpen.value = true
+}
+
+async function onAccountChanged(account: AccountRow): Promise<void> {
+  // 改绑的是当前账号时先刷新会话（角色可能变化），再按剩余权限决定是否拉列表
+  await reloadAfterMutation(auth.user?.id === account.id)
+}
+</script>

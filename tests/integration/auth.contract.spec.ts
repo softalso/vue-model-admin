@@ -66,7 +66,8 @@ describe('登录', () => {
     expect(payload.refreshToken).toEqual(expect.any(String))
     expect(payload.expiresIn).toBeGreaterThan(0)
     expect(payload.user).toMatchObject({ username: 'admin', role: 'admin' })
-    expect(payload.user.menus).toHaveLength(8)
+    // 8 张业务表 + 系统角色管理
+    expect(payload.user.menus).toHaveLength(9)
     expect(payload).not.toHaveProperty('password')
   })
 

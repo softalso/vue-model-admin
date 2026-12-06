@@ -26,6 +26,7 @@ declare module 'vue' {
     ADescriptionsItem: typeof import('antdv-next')['DescriptionsItem']
     ADivider: typeof import('antdv-next')['Divider']
     AdminLayout: typeof import('./../src/components/layout/AdminLayout.vue')['default']
+    ADrawer: typeof import('antdv-next')['Drawer']
     ADropdown: typeof import('antdv-next')['Dropdown']
     AEmpty: typeof import('antdv-next')['Empty']
     AForm: typeof import('antdv-next')['Form']

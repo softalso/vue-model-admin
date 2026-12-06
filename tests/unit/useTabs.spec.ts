@@ -149,6 +149,18 @@ describe('useAppTabs 页签上限（CQ-07）', () => {
     expect(mocks.push).not.toHaveBeenCalled()
   })
 
+  it('closeWhere 批量关闭匹配页签，首页不受影响且不跳转', async () => {
+    const { tabs, closeWhere } = bindTabs()
+    await open('/a')
+    await open('/b')
+    await open('/c')
+
+    closeWhere((key) => key === '/a' || key === '/c')
+
+    expect(tabs.value.map((tab) => tab.key)).toEqual(['/', '/b'])
+    expect(mocks.push).not.toHaveBeenCalled()
+  })
+
   it('首页被外部移除时按现有顺序补回首位', async () => {
     const { tabs } = bindTabs()
     tabs.value = [{ key: '/a', titleKey: 'nav.a' }]

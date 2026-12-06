@@ -21,21 +21,12 @@
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
-import { extname, join, resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { extname, join } from 'node:path'
 import type { IncomingMessage } from 'node:http'
 
-/** 上传目录：MOCK_UPLOAD_DIR > MOCK_DATA_DIR/uploads > mock/data/uploads */
-function resolveUploadDir(): string {
-  const override = process.env.MOCK_UPLOAD_DIR?.trim()
-  if (override) return resolve(override)
-  const dataDir = process.env.MOCK_DATA_DIR?.trim()
-  if (dataDir) return resolve(dataDir, 'uploads')
-  return fileURLToPath(new URL('./data/uploads/', import.meta.url))
-}
+import { UPLOAD_DIR } from './paths.ts'
 
-/** 上传落盘根目录（默认 mock/data/uploads/） */
-export const UPLOAD_DIR = resolveUploadDir()
+export { UPLOAD_DIR }
 
 /** 扩展名 → Content-Type（预览/下载回它。未知类型回 application/octet-stream） */
 const MIME: Record<string, string> = {

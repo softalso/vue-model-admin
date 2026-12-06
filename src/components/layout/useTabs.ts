@@ -71,5 +71,14 @@ export function useAppTabs() {
     return tab.key !== HOME_TAB.key
   }
 
-  return { tabs, activeKey, closeTab, isClosable }
+  /**
+   * 批量关闭满足条件的页签（权限收窄后清理无权页签）。
+   * 不主动跳转：当前路由失效由布局层统一 replace 到 /forbidden，避免与守卫竞争。
+   */
+  function closeWhere(predicate: (key: string) => boolean): void {
+    const next = tabs.value.filter((tab) => tab.key === HOME_TAB.key || !predicate(tab.key))
+    if (next.length !== tabs.value.length) tabs.value = next
+  }
+
+  return { tabs, activeKey, closeTab, isClosable, closeWhere }
 }

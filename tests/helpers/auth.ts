@@ -10,7 +10,7 @@ import { useAuthStore } from '@/stores/auth'
 import { ALL_MENU_KEYS, type MenuKey } from '@/types/menu'
 import type { ScopedPermission } from '@/types/permission'
 
-import { TABLE_ACTIONS } from '../../mock/auth.ts'
+import { MENU_ACTIONS, TABLE_ACTIONS } from '../../mock/capabilities.ts'
 
 export type AuthFixtureRole = 'admin' | 'editor' | 'viewer'
 
@@ -29,8 +29,8 @@ const ROLE_PROFILE: Record<AuthFixtureRole, { id: number; name: string }> = {
   viewer: { id: 3, name: '只读用户' },
 }
 
-/** 默认管理员权限：与 Mock 服务端能力声明一致（不是 8 × 7 的全集） */
-const ALL_CAPABILITY_PERMISSIONS: ScopedPermission[] = Object.entries(TABLE_ACTIONS).flatMap(
+/** 默认管理员权限：与 Mock 服务端能力声明一致（含 system.roles 的增删改查） */
+const ALL_CAPABILITY_PERMISSIONS: ScopedPermission[] = Object.entries(MENU_ACTIONS).flatMap(
   ([menuKey, codes]) => codes.map((code) => `${menuKey}:${code}` as ScopedPermission),
 )
 

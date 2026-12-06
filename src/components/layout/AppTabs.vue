@@ -29,6 +29,9 @@ import { useRouter } from 'vue-router'
 
 import { useI18n } from 'vue-i18n'
 
+import { useAuthStore } from '@/stores/auth'
+import type { MenuKey } from '@/types/menu'
+
 import { useAppTabs } from './useTabs'
 
 defineOptions({
@@ -37,7 +40,19 @@ defineOptions({
 
 const { t } = useI18n()
 const router = useRouter()
-const { tabs, activeKey, closeTab, isClosable } = useAppTabs()
+const auth = useAuthStore()
+const { tabs, activeKey, closeTab, isClosable, closeWhere } = useAppTabs()
+
+// 权限收窄后清理已失去菜单权限的页签（当前路由失效由 AdminLayout 统一跳 403）
+watch(
+  () => auth.menuSet,
+  (menuSet) => {
+    closeWhere((key) => {
+      const menuKey = router.resolve(key).meta.menuKey as MenuKey | undefined
+      return menuKey !== undefined && !menuSet.has(menuKey)
+    })
+  },
+)
 
 const activeCls = computed(
   () => 'bg-ant-primary-bg font-medium text-ant-primary hover:bg-ant-primary-bg',

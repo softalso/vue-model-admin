@@ -65,6 +65,8 @@ describe('useAppMenu 菜单过滤', () => {
         'models-group-ops',
       ]),
     )
+    // 系统角色管理入口跟随 MenuKey 出现
+    expect(keys).toEqual(expect.arrayContaining(['system-group', '/system/roles']))
   })
 
   it('缺少菜单键时隐藏对应叶子，空分组随之消失', async () => {
@@ -79,6 +81,9 @@ describe('useAppMenu 菜单过滤', () => {
     // 商品域 / 运营域分组内没有可见叶子 → 整组隐藏
     expect(keys).not.toContain('models-group-product')
     expect(keys).not.toContain('models-group-ops')
+    // 未授予 system.roles 时系统分组整体隐藏
+    expect(keys).not.toContain('system-group')
+    expect(keys).not.toContain('/system/roles')
   })
 
   it('没有任何模型菜单键时 /models 节点整体隐藏，系统页保留', async () => {

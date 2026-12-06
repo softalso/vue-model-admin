@@ -58,14 +58,15 @@ async function expectForbidden(task: Promise<unknown>): Promise<void> {
 }
 
 describe('角色契约', () => {
-  it('admin / editor / viewer 都下发全部菜单键，动作码按资源收敛', async () => {
+  it('admin 全量、editor / viewer 按角色收敛，动作码来自能力声明', async () => {
     const admin = await login('admin', 'admin123')
     const editor = await login('editor', 'editor123')
     const viewer = await login('viewer', 'viewer123')
 
-    expect(admin.user.menus).toHaveLength(8)
+    // admin 额外拥有系统角色管理菜单与动作
+    expect(admin.user.menus).toHaveLength(9)
     // 动作码来自服务端能力声明，而不是 8 × 7 的无脑全集
-    expect(admin.user.permissions).toHaveLength(28)
+    expect(admin.user.permissions).toHaveLength(32)
     expect(admin.user.permissions).toEqual(
       expect.arrayContaining([
         'model.orders:edit',
@@ -73,6 +74,10 @@ describe('角色契约', () => {
         'model.invoices:export',
         'model.tasks:import',
         'model.users:batchDelete',
+        'system.roles:view',
+        'system.roles:add',
+        'system.roles:edit',
+        'system.roles:delete',
       ]),
     )
     // invoices 只读、logs 无按钮：能力声明未包含的写动作不会下发

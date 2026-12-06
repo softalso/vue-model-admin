@@ -2,7 +2,8 @@
  * Mock 认证：登录 / 刷新 / 当前用户 / 登出 + Bearer 校验。
  *
  * 仅 Node 侧使用，token 存进程内存（dev server 重启即失效，符合演示预期）。
- * 与业务表路由解耦：本文件不反向依赖 mock/routes.ts。
+ * 账号权限不再静态挂在账号上：登录 / me / 每次请求都按 `roleCode` 实时解析角色，
+ * 角色改动对后续请求立即生效（见 mock/roles.ts）。
  *
  * 环境变量：
  * - `MOCK_AUTH=0`：关闭业务接口鉴权（仍提供认证接口），供既有集成测试使用；
@@ -12,23 +13,20 @@
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
+import {
+  accountById,
+  accountByUsername,
+  resolveUser,
+  TABLE_ACTIONS,
+  type ResolvedUser,
+} from './roles.ts'
 import type { ApiResponse } from './types.ts'
 
-export interface MockAuthUser {
-  id: number
-  username: string
-  name: string
-  role: 'admin' | 'editor' | 'viewer'
-  /** 可进入的菜单键（`model.<table>`）；沿用前端命名约定，不反向依赖 src 类型 */
-  menus: string[]
-  /** 资源级动作码（`model.<table>:<action>`） */
-  permissions: string[]
-}
+/** 服务端能力声明沿用 roles.ts（re-export 保持既有测试导入路径） */
+export { TABLE_ACTIONS }
 
-interface Account {
-  password: string
-  user: MockAuthUser
-}
+/** 下发到前端的用户形状（menus / permissions 按角色实时解析） */
+export type MockAuthUser = ResolvedUser
 
 interface AccessSession {
   userId: number
@@ -40,83 +38,6 @@ interface RefreshSession {
   userId: number
   expiresAt: number
 }
-
-/**
- * 服务端能力声明：每张表允许哪些动作。
- *
- * 这是后端授权数据的唯一来源——资源级权限只从这里生成，前端不再维护
- * `ModelDef.permissions`；新增/下线某个表的按钮能力，只改这里。
- */
-const ORDERS_ACTIONS = ['add', 'edit', 'delete', 'batchDelete', 'view']
-export const TABLE_ACTIONS: Record<string, readonly string[]> = {
-  'model.users': ['add', 'edit', 'delete', 'view', 'batchDelete'],
-  'model.orders': ORDERS_ACTIONS,
-  'model.products': ['add', 'edit', 'delete', 'batchDelete', 'view'],
-  'model.contacts': ['add', 'edit', 'delete', 'batchDelete'],
-  'model.articles': ['add', 'edit', 'delete'],
-  'model.invoices': ['view', 'export'],
-  'model.tasks': ['add', 'edit', 'delete', 'import'],
-  'model.logs': [],
-}
-
-/** 全部菜单键（与 src/types/menu.ts 的 MenuKey 保持一致） */
-const ALL_MENUS = Object.keys(TABLE_ACTIONS)
-
-/** 资源级动作码：菜单键 + 动作（`model.<table>:<action>`） */
-function scoped(menuKey: string, codes: readonly string[]): string[] {
-  return codes.map((code) => `${menuKey}:${code}`)
-}
-
-/** admin：所有表声明的全部动作 */
-const ALL_SCOPED_PERMISSIONS = Object.entries(TABLE_ACTIONS).flatMap(([menuKey, codes]) =>
-  scoped(menuKey, codes),
-)
-
-/** viewer：只保留各表声明了 view 的菜单（viewer 基线，也是 editor 的基线） */
-const VIEW_PERMISSIONS = Object.entries(TABLE_ACTIONS).flatMap(([menuKey, codes]) =>
-  codes.includes('view') ? [`${menuKey}:view`] : [],
-)
-
-/** editor：所有页面可查看，仅订单可写（订单声明的全部动作） */
-const EDITOR_PERMISSIONS = [
-  ...new Set([...VIEW_PERMISSIONS, ...scoped('model.orders', ORDERS_ACTIONS)]),
-]
-
-const ACCOUNTS: Account[] = [
-  {
-    password: 'admin123',
-    user: {
-      id: 1,
-      username: 'admin',
-      name: '管理员',
-      role: 'admin',
-      menus: ALL_MENUS,
-      permissions: ALL_SCOPED_PERMISSIONS,
-    },
-  },
-  {
-    password: 'editor123',
-    user: {
-      id: 2,
-      username: 'editor',
-      name: '运营编辑',
-      role: 'editor',
-      menus: ALL_MENUS,
-      permissions: EDITOR_PERMISSIONS,
-    },
-  },
-  {
-    password: 'viewer123',
-    user: {
-      id: 3,
-      username: 'viewer',
-      name: '只读用户',
-      role: 'viewer',
-      menus: ALL_MENUS,
-      permissions: VIEW_PERMISSIONS,
-    },
-  },
-]
 
 const accessTokens = new Map<string, AccessSession>()
 const refreshTokens = new Map<string, RefreshSession>()
@@ -144,10 +65,6 @@ function randomToken(): string {
   const cryptoApi = globalThis.crypto
   if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`
-}
-
-function userById(id: number): MockAuthUser | undefined {
-  return ACCOUNTS.find((account) => account.user.id === id)?.user
 }
 
 function send(res: ServerResponse, status: number, body: ApiResponse): void {
@@ -188,7 +105,7 @@ function tokenOf(req: IncomingMessage): string | null {
   return token || null
 }
 
-/** 是否可进入指定菜单（`model.<table>`） */
+/** 是否可进入指定菜单（`model.<table>` / `system.roles`） */
 export function hasMenu(user: MockAuthUser, menuKey: string): boolean {
   return user.menus.includes(menuKey)
 }
@@ -198,8 +115,11 @@ export function hasPermission(user: MockAuthUser, code: string): boolean {
   return user.permissions.includes(code)
 }
 
-/** 校验 access token：有效则返回用户，并顺手清理过期项 */
-export function verifyAccessToken(req: IncomingMessage): MockAuthUser | null {
+/**
+ * 校验 access token：有效则按账号当前角色实时解析用户，并顺手清理过期项。
+ * 异步化后角色改动会立即影响后续请求，不依赖前端刷新。
+ */
+export async function verifyAccessToken(req: IncomingMessage): Promise<MockAuthUser | null> {
   const token = tokenOf(req)
   if (!token) return null
   const session = accessTokens.get(token)
@@ -208,10 +128,11 @@ export function verifyAccessToken(req: IncomingMessage): MockAuthUser | null {
     accessTokens.delete(token)
     return null
   }
-  return userById(session.userId) ?? null
+  const account = accountById(session.userId)
+  return account ? resolveUser(account) : null
 }
 
-function issueSession(user: MockAuthUser): {
+function issueSession(userId: number): {
   accessToken: string
   refreshToken: string
   expiresIn: number
@@ -223,12 +144,12 @@ function issueSession(user: MockAuthUser): {
   const now = Date.now()
 
   accessTokens.set(accessToken, {
-    userId: user.id,
+    userId,
     expiresAt: now + accessTtl * 1000,
     refreshToken,
   })
   refreshTokens.set(refreshToken, {
-    userId: user.id,
+    userId,
     expiresAt: now + refreshTtl * 1000,
   })
 
@@ -245,18 +166,19 @@ async function handleLogin(req: IncomingMessage, res: ServerResponse): Promise<v
     return
   }
 
-  const account = ACCOUNTS.find((item) => item.user.username === username)
+  const account = accountByUsername(username)
 
   if (!account || account.password !== password) {
     send(res, 401, { code: 401, message: '用户名或密码错误' })
     return
   }
 
-  const tokens = issueSession(account.user)
+  const user = await resolveUser(account)
+  const tokens = issueSession(account.id)
   send(res, 200, {
     code: 0,
     message: 'ok',
-    data: { ...tokens, user: account.user },
+    data: { ...tokens, user },
   })
 }
 
@@ -271,8 +193,8 @@ async function handleRefresh(req: IncomingMessage, res: ServerResponse): Promise
     return
   }
 
-  const user = userById(session.userId)
-  if (!user) {
+  const account = accountById(session.userId)
+  if (!account) {
     refreshTokens.delete(refreshToken)
     sendUnauthorized(res)
     return
@@ -284,12 +206,13 @@ async function handleRefresh(req: IncomingMessage, res: ServerResponse): Promise
     if (item.refreshToken === refreshToken) accessTokens.delete(token)
   }
 
-  const tokens = issueSession(user)
+  // 角色权限按当前角色重新解析，只轮换 token
+  const tokens = issueSession(account.id)
   send(res, 200, { code: 0, message: 'ok', data: tokens })
 }
 
-function handleMe(req: IncomingMessage, res: ServerResponse): void {
-  const user = verifyAccessToken(req)
+async function handleMe(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const user = await verifyAccessToken(req)
   if (!user) {
     sendUnauthorized(res)
     return
@@ -321,7 +244,7 @@ export async function handleAuth(
   try {
     if (action === 'login' && method === 'POST') return await handleLogin(req, res)
     if (action === 'refresh' && method === 'POST') return await handleRefresh(req, res)
-    if (action === 'me' && method === 'GET') return handleMe(req, res)
+    if (action === 'me' && method === 'GET') return await handleMe(req, res)
     if (action === 'logout' && method === 'POST') return handleLogout(req, res)
 
     if (!['login', 'refresh', 'me', 'logout'].includes(action ?? '')) {

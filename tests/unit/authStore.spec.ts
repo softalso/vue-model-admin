@@ -78,6 +78,48 @@ describe('useAuthStore', () => {
     expect(store.ready).toBe(true)
   })
 
+  it('refreshUser 用最新 me 结果替换用户（角色权限热更新）', async () => {
+    localStorage.setItem('token', 'a1')
+    const store = useAuthStore()
+    store.user = admin
+    store.accessToken = 'a1'
+    api.fetchMe.mockResolvedValue({
+      ...admin,
+      role: 'custom',
+      menus: ['model.users'],
+      permissions: ['model.users:view'],
+    })
+
+    const user = await store.refreshUser()
+
+    expect(user?.role).toBe('custom')
+    expect(store.hasMenu('model.orders')).toBe(false)
+    expect(store.hasPermission('view', 'model.users')).toBe(true)
+  })
+
+  it('refreshUser 失败时清理本地会话', async () => {
+    localStorage.setItem('token', 'a1')
+    localStorage.setItem('refresh-token', 'r1')
+    const store = useAuthStore()
+    store.user = admin
+    store.accessToken = 'a1'
+    api.fetchMe.mockRejectedValue(new Error('401'))
+
+    const user = await store.refreshUser()
+
+    expect(user).toBeNull()
+    expect(store.user).toBeNull()
+    expect(localStorage.getItem('token')).toBeNull()
+  })
+
+  it('无 token 时 refreshUser 直接返回 null 且不请求 me', async () => {
+    const store = useAuthStore()
+    store.accessToken = null
+
+    await expect(store.refreshUser()).resolves.toBeNull()
+    expect(api.fetchMe).not.toHaveBeenCalled()
+  })
+
   it('登出接口失败仍清理本地会话', async () => {
     localStorage.setItem('token', 'a1')
     localStorage.setItem('refresh-token', 'r1')

@@ -96,6 +96,21 @@ export const useAuthStore = defineStore('auth', {
       }
     },
 
+    /**
+     * 重新拉取当前用户（角色保存 / 账号改绑后调用），让菜单与按钮实时收敛。
+     * 失败沿用既有 401 语义：清理本地会话。
+     */
+    async refreshUser(): Promise<AuthUser | null> {
+      if (!this.accessToken) return null
+      try {
+        this.user = await fetchMe()
+        return this.user
+      } catch {
+        this.clear()
+        return null
+      }
+    },
+
     clear(): void {
       clearTokens()
       this.user = null

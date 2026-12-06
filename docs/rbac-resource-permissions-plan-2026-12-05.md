@@ -94,3 +94,13 @@ type ScopedPermission = `${MenuKey}:${PermissionCode}`
 - 行级/字段级数据权限。
 - 菜单 CRUD / 动态组件加载。
 - 权限热更新与页签清理。
+
+## 八、后续进度（2026-12-06 回填）
+
+角色管理已按 `docs/rbac-role-management-plan-2026-12-06.md` 落地：
+
+- 角色改为数据表（`mock/data/roles.json`），支持菜单 × 动作自由组合、CRUD、复制、账号绑定与成员迁移；
+- 登录 / me / 每次业务请求从角色实时解析权限，角色改动对接口立即生效；
+- 新增 `system.roles` 菜单与「系统管理 → 角色管理」页面；
+- 前端 `refreshUser()` + 页签清理，权限收窄时菜单 / 按钮 / 页签同步收敛；
+- 仍保留本计划的能力声明边界：未声明动作不会下发，`ModelDef` 不声明权限。

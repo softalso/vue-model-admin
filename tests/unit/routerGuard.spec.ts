@@ -41,6 +41,12 @@ function makeRouter(): Router {
             component: Stub,
             meta: { menuKey: 'model.users' },
           },
+          {
+            path: 'system/roles',
+            name: 'system-roles',
+            component: Stub,
+            meta: { menuKey: 'system.roles' },
+          },
           { path: 'forbidden', name: 'forbidden', component: Stub },
         ],
       },
@@ -113,6 +119,26 @@ describe('installAuthGuard', () => {
     await router.push('/models/users')
 
     expect(router.currentRoute.value.name).toBe('model-users')
+  })
+
+  it('缺少 system.roles 菜单键时角色管理页跳 forbidden', async () => {
+    localStorage.setItem('token', 'a1')
+    api.fetchMe.mockResolvedValue({ ...admin, menus: ['model.users'] })
+    const router = makeRouter()
+
+    await router.push('/system/roles')
+
+    expect(router.currentRoute.value.name).toBe('forbidden')
+  })
+
+  it('拥有 system.roles 菜单键时放行角色管理页', async () => {
+    localStorage.setItem('token', 'a1')
+    api.fetchMe.mockResolvedValue({ ...admin, menus: ['model.users', 'system.roles'] })
+    const router = makeRouter()
+
+    await router.push('/system/roles')
+
+    expect(router.currentRoute.value.name).toBe('system-roles')
   })
 
   it('forbidden 页面本身不需要菜单键，避免循环重定向', async () => {

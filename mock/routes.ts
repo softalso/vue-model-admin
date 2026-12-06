@@ -24,8 +24,6 @@
  * 注意：本模块在加载期读取 `MOCK_DATA_DIR`，测试需在动态 `import()` 之前设置。
  */
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
 
 import {
   handleAuth,
@@ -36,6 +34,28 @@ import {
   type MockAuthUser,
 } from './auth.ts'
 import { JsonDb, NotFoundError, openTable } from './db.ts'
+import { DATA_DIR } from './paths.ts'
+import {
+  accountById,
+  accountLocked,
+  bindAccountRole,
+  createRole,
+  findRoleByCode,
+  findRoleById,
+  isKnownMenu,
+  isValidScopedPermission,
+  listAccounts,
+  listRoles,
+  listRoleViews,
+  MENU_ACTIONS,
+  removeRole,
+  ROLE_CODE_PATTERN,
+  toRoleView,
+  transferAccounts,
+  updateRoleRow,
+  type MockAccount,
+  type RoleRow,
+} from './roles.ts'
 import type { ApiResponse, SearchOption } from './types.ts'
 import {
   seedArticles,
@@ -71,10 +91,8 @@ function isTableKey(value: string): value is TableKey {
   return (TABLE_NAMES as readonly string[]).includes(value)
 }
 
-/** 数据目录：MOCK_DATA_DIR 优先（测试临时目录），默认 mock/data；导出供测试助手校验生效 */
-export const DATA_DIR = process.env.MOCK_DATA_DIR?.trim()
-  ? resolve(process.env.MOCK_DATA_DIR.trim())
-  : fileURLToPath(new URL('./data/', import.meta.url))
+/** 数据目录：由 mock/paths.ts 统一解析；导出供测试助手校验生效 */
+export { DATA_DIR }
 
 /** 表实例进程内单例：首次请求才初始化，模块加载期不建表 */
 let tables: Record<TableKey, JsonDb<Row>> | null = null
@@ -312,6 +330,217 @@ async function run(res: ServerResponse, task: () => Promise<void>): Promise<void
       throw err
     }
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* 角色 / 账号接口                                                              */
+/* -------------------------------------------------------------------------- */
+
+/** 系统菜单键：角色管理自身所需的权限码前缀 */
+const SYSTEM_MENU = 'system.roles'
+
+/** 角色/账号接口授权：actor 为空（MOCK_AUTH=0）时跳过 */
+function requireSystemPermission(actor: MockAuthUser | null, action: string): void {
+  if (actor && !hasPermission(actor, `${SYSTEM_MENU}:${action}`)) {
+    throw new HttpError(403, PERMISSION_DENIED)
+  }
+}
+
+/** 字符串数组字段：必须是数组且元素全为字符串，去重后返回 */
+function parseStringArray(value: unknown, field: string): string[] {
+  if (!Array.isArray(value)) throw new HttpError(400, `${field} 必须是字符串数组`)
+  const result: string[] = []
+  for (const item of value) {
+    if (typeof item !== 'string') throw new HttpError(400, `${field} 必须是字符串数组`)
+    if (!result.includes(item)) result.push(item)
+  }
+  return result
+}
+
+/** 角色编码：格式 + 必填 */
+function parseRoleCode(value: unknown): string {
+  const code = typeof value === 'string' ? value.trim() : ''
+  if (!ROLE_CODE_PATTERN.test(code)) {
+    throw new HttpError(400, '角色编码需以字母开头，仅含小写字母、数字、下划线和短横线（2-32 位）')
+  }
+  return code
+}
+
+/** 角色名称：非空字符串 */
+function parseRoleName(value: unknown): string {
+  const name = typeof value === 'string' ? value.trim() : ''
+  if (!name) throw new HttpError(400, '角色名称不能为空')
+  return name
+}
+
+/** 菜单数组：必须是已声明的菜单键 */
+function parseRoleMenus(value: unknown): string[] {
+  const menus = parseStringArray(value, 'menus')
+  const unknown = menus.filter((menu) => !isKnownMenu(menu))
+  if (unknown.length) throw new HttpError(400, `未知菜单：${unknown.join(', ')}`)
+  return menus
+}
+
+/** 权限码数组：必须是「menus 内菜单 + 已声明动作」的组合 */
+function parseRolePermissions(value: unknown, menus: readonly string[]): string[] {
+  const permissions = parseStringArray(value, 'permissions')
+  const invalid = permissions.filter((code) => !isValidScopedPermission(code, menus))
+  if (invalid.length) throw new HttpError(400, `非法权限码：${invalid.join(', ')}`)
+  return permissions
+}
+
+/** 权限矩阵元数据：菜单键 + 每菜单支持的动作 */
+function roleMetaPayload(): { menus: { key: string; actions: string[] }[] } {
+  return {
+    menus: Object.entries(MENU_ACTIONS).map(([key, actions]) => ({ key, actions: [...actions] })),
+  }
+}
+
+/** 账号视图：附带角色名称与是否锁定 */
+function accountView(account: MockAccount, roles: RoleRow[]) {
+  const role = roles.find((item) => item.code === account.roleCode)
+  return {
+    id: account.id,
+    username: account.username,
+    name: account.name,
+    roleCode: account.roleCode,
+    roleName: role?.name ?? '',
+    locked: accountLocked(account),
+  }
+}
+
+/** /api/roles 系列：meta / 列表 / 新建 / 编辑 / 删除（含成员迁移） */
+async function handleRoles(
+  req: IncomingMessage,
+  res: ServerResponse,
+  segments: readonly string[],
+  actor: MockAuthUser | null,
+): Promise<void> {
+  const method = (req.method ?? 'GET').toUpperCase()
+  const sub = segments[2]
+
+  if (sub === 'meta') {
+    if (method !== 'GET') throw new HttpError(405, `不支持的方法：${method}`)
+    requireSystemPermission(actor, 'view')
+    send(res, 200, { code: 0, message: 'ok', data: roleMetaPayload() })
+    return
+  }
+
+  if (sub == null) {
+    if (method === 'GET') {
+      requireSystemPermission(actor, 'view')
+      send(res, 200, { code: 0, message: 'ok', data: await listRoleViews() })
+      return
+    }
+    if (method === 'POST') {
+      requireSystemPermission(actor, 'add')
+      const body = asPayload(await readBody(req))
+      const code = parseRoleCode(body.code)
+      const name = parseRoleName(body.name)
+      const menus = parseRoleMenus(body.menus ?? [])
+      const permissions = parseRolePermissions(body.permissions ?? [], menus)
+      if (await findRoleByCode(code)) throw new HttpError(409, `角色编码已存在：${code}`)
+      const role = await createRole({ code, name, menus, permissions })
+      send(res, 201, { code: 0, message: 'ok', data: toRoleView(role) })
+      return
+    }
+    throw new HttpError(405, `不支持的方法：${method}`)
+  }
+
+  if (!/^\d+$/.test(sub)) throw new HttpError(404, `未知子路径：${sub}`)
+  const id = Number(sub)
+
+  if (method === 'PUT') {
+    // 授权先于业务语义：无权限者不能通过 404/409 探测角色是否存在
+    requireSystemPermission(actor, 'edit')
+    const role = await findRoleById(id)
+    if (!role) throw new HttpError(404, `角色不存在：${id}`)
+    // 系统 admin 整表单锁定，避免管理员自锁；viewer 允许调整名称与矩阵
+    if (role.code === 'admin') throw new HttpError(409, '系统管理员角色不可修改')
+    const body = asPayload(await readBody(req))
+    if (body.code !== undefined && body.code !== role.code) {
+      throw new HttpError(400, '角色编码创建后不可修改')
+    }
+    const name = body.name !== undefined ? parseRoleName(body.name) : role.name
+    const menus = body.menus !== undefined ? parseRoleMenus(body.menus) : role.menus
+    const permissions =
+      body.permissions !== undefined
+        ? parseRolePermissions(body.permissions, menus)
+        : role.permissions
+    // menus 收窄但 permissions 未同步时同样视为不一致
+    const inconsistent = permissions.filter((code) => !isValidScopedPermission(code, menus))
+    if (inconsistent.length)
+      throw new HttpError(400, `权限码与菜单不一致：${inconsistent.join(', ')}`)
+    const updated = await updateRoleRow(id, { name, menus, permissions })
+    send(res, 200, { code: 0, message: 'ok', data: toRoleView(updated) })
+    return
+  }
+
+  if (method === 'DELETE') {
+    requireSystemPermission(actor, 'delete')
+    const role = await findRoleById(id)
+    if (!role) throw new HttpError(404, `角色不存在：${id}`)
+    if (role.system) throw new HttpError(409, '系统角色不可删除')
+    const params = new URL(req.url ?? '/', 'http://localhost').searchParams
+    const transferTo = params.get('transferTo')?.trim() ?? ''
+    const members = listAccounts().filter((account) => account.roleCode === role.code)
+    if (members.length > 0) {
+      if (!transferTo) throw new HttpError(409, `角色仍有 ${members.length} 个账号，删除前请先迁移`)
+      if (transferTo === role.code) throw new HttpError(400, '迁移目标不能是被删除角色')
+      if (!(await findRoleByCode(transferTo))) {
+        throw new HttpError(400, `迁移目标角色不存在：${transferTo}`)
+      }
+      transferAccounts(role.code, transferTo)
+    }
+    await removeRole(id)
+    send(res, 200, { code: 0, message: 'ok' })
+    return
+  }
+
+  throw new HttpError(405, `不支持的方法：${method}`)
+}
+
+/** /api/accounts 系列：账号列表 / 角色绑定 */
+async function handleAccounts(
+  req: IncomingMessage,
+  res: ServerResponse,
+  segments: readonly string[],
+  actor: MockAuthUser | null,
+): Promise<void> {
+  const method = (req.method ?? 'GET').toUpperCase()
+  const sub = segments[2]
+
+  if (sub == null) {
+    if (method !== 'GET') throw new HttpError(405, `不支持的方法：${method}`)
+    requireSystemPermission(actor, 'view')
+    const roles = await listRoles()
+    send(res, 200, {
+      code: 0,
+      message: 'ok',
+      data: listAccounts().map((account) => accountView(account, roles)),
+    })
+    return
+  }
+
+  if (segments.length === 4 && /^\d+$/.test(sub) && segments[3] === 'role') {
+    if (method !== 'PUT') throw new HttpError(405, `不支持的方法：${method}`)
+    requireSystemPermission(actor, 'edit')
+    const account = accountById(Number(sub))
+    if (!account) throw new HttpError(404, `账号不存在：${sub}`)
+    if (accountLocked(account)) throw new HttpError(400, '管理员账号不可改绑角色')
+    const body = asPayload(await readBody(req))
+    const roleCode = typeof body.roleCode === 'string' ? body.roleCode.trim() : ''
+    if (!roleCode) throw new HttpError(400, '角色编码不能为空')
+    if (!(await findRoleByCode(roleCode))) {
+      throw new HttpError(400, `目标角色不存在：${roleCode}`)
+    }
+    bindAccountRole(account.id, roleCode)
+    const roles = await listRoles()
+    send(res, 200, { code: 0, message: 'ok', data: accountView(account, roles) })
+    return
+  }
+
+  throw new HttpError(404, `未知子路径：${segments.slice(2).join('/')}`)
 }
 
 /**
@@ -807,11 +1036,21 @@ export async function handleRequest(req: IncomingMessage, res: ServerResponse): 
   const publicFileGet = segments[1] === 'files' && req.method === 'GET'
   let actor: MockAuthUser | null = null
   if (isAuthEnabled() && !publicFileGet) {
-    actor = verifyAccessToken(req)
+    actor = await verifyAccessToken(req)
     if (!actor) {
       send(res, 401, { code: 401, message: '登录已过期，请重新登录' })
       return true
     }
+  }
+
+  // 角色 / 账号管理：独立于业务表 CRUD，授权校验在 handleRoles / handleAccounts 内
+  if (segments[1] === 'roles') {
+    await run(res, () => handleRoles(req, res, segments, actor))
+    return true
+  }
+  if (segments[1] === 'accounts') {
+    await run(res, () => handleAccounts(req, res, segments, actor))
+    return true
   }
 
   // 文件上传/下载：/api/files 系列，独立于各表 CRUD（见 mock/files.ts）

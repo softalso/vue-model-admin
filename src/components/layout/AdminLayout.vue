@@ -95,6 +95,8 @@ import { RouterView, useRoute, useRouter } from 'vue-router'
 import { useSpotlight } from '@/composables/spotlight'
 import { useDarkMode, type DarkMode } from '@/composables/theme'
 import { useAppStore, type AppLocale } from '@/stores/app'
+import { useAuthStore } from '@/stores/auth'
+import type { MenuKey } from '@/types/menu'
 
 import { useI18n } from 'vue-i18n'
 
@@ -127,6 +129,20 @@ const collapsed = ref(false)
 
 /** 菜单树（含图标）+ antd 纯数据版本 + 图标查询 */
 const { menuItems, iconFor } = useAppMenu()
+
+const auth = useAuthStore()
+
+/** 角色权限变化后：当前路由若已失去菜单权限，立即跳 403 */
+watch(
+  () => auth.menuSet,
+  (menuSet) => {
+    if (!auth.isAuthenticated) return
+    const menuKey = route.meta.menuKey as MenuKey | undefined
+    if (menuKey && !menuSet.has(menuKey) && route.name !== 'forbidden') {
+      router.replace({ name: 'forbidden', query: { from: route.fullPath } })
+    }
+  },
+)
 
 /** 图标经 #iconRender 插槽统一渲染：按 key 从菜单树取图标组件（收起态只留图标、不再出首字） */
 function renderMenuIcon(ctx: { key?: string | number }) {

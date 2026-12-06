@@ -84,6 +84,12 @@ const router = createRouter({
           meta: { titleKey: 'model.logs', menuKey: 'model.logs' },
         },
         {
+          path: 'system/roles',
+          name: 'system-roles',
+          component: () => import('@/modules/system/roles/RolesView.vue'),
+          meta: { titleKey: 'system.roles.title', menuKey: 'system.roles' },
+        },
+        {
           path: 'forbidden',
           name: 'forbidden',
           component: () => import('@/views/ForbiddenView.vue'),

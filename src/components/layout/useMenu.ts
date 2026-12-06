@@ -10,6 +10,7 @@ import {
   MoneyCollectOutlined,
   ProfileOutlined,
   ReadOutlined,
+  SettingOutlined,
   ShoppingOutlined,
   TableOutlined,
   TeamOutlined,
@@ -113,6 +114,21 @@ export function useAppMenu() {
             icon: MODEL_ICONS[modelKey],
           })),
         })),
+      })
+    }
+    // 系统管理：默认只有 admin 角色可见；自定义角色可由权限矩阵授予 system.roles
+    if (auth.hasMenu('system.roles')) {
+      nodes.push({
+        key: 'system-group',
+        label: t('nav.system'),
+        icon: SettingOutlined,
+        children: [
+          {
+            key: '/system/roles',
+            label: t('system.roles.title'),
+            icon: SettingOutlined,
+          },
+        ],
       })
     }
     return nodes
