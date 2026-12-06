@@ -55,7 +55,6 @@ export const contactsModel = {
   key: 'contacts',
   rowKey: 'id',
   fields: [...contactsFields],
-  permissions: ['add', 'edit', 'delete', 'batchDelete'],
   sortable: { mode: 'handle' },
 } satisfies ModelDef
 

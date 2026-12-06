@@ -22,16 +22,17 @@ import type { ListQuery, SortInput } from '@/api/core/types'
 import { createListQueryParams } from '@/composables/useCrudTable'
 import type { TableColumnsType } from 'antdv-next'
 import { toColumns, toSearchFields } from '@/models/fields'
-import type { FieldDef, ModelDef, ModelPermission } from '@/models/types'
+import type { FieldDef, ModelDef } from '@/models/types'
+import type { PermissionCode } from '@/types/permission'
 
 export interface UseModelCrudOptions {
   model: MaybeRefOrGetter<ModelDef>
   api: MaybeRefOrGetter<ModelApi<{ id: number }>>
   /**
-   * 有效动作权限（通常是页面计算的「模型声明 ∩ 用户权限」）。
-   * 一旦传入即以它为准；未传时回退 `model.permissions`，保证引擎可独立测试。
+   * 有效动作权限：由页面从 auth store 取后端下发的资源级动作码后传入。
+   * 缺省空数组 = 纯只读；引擎本身不感知权限来源，便于独立测试。
    */
-  permissions?: MaybeRefOrGetter<readonly ModelPermission[]>
+  permissions?: MaybeRefOrGetter<readonly PermissionCode[]>
 }
 
 /** 行拖拽代理所需最小形状（与 ProTableExpose 的泛型解耦） */
@@ -45,8 +46,8 @@ export interface UseModelCrudReturn {
   columns: ComputedRef<TableColumnsType>
   formFields: ComputedRef<FieldDef[]>
   rowKey: ComputedRef<string>
-  /** 按钮权限来源（后续对接后端时把这里改成动态来源，消费侧不感知） */
-  permissions: ComputedRef<readonly ModelPermission[]>
+  /** 当前页面有效的动作权限（页面注入后端权限结果，消费侧不感知来源） */
+  permissions: ComputedRef<readonly PermissionCode[]>
   /** 勾选列是否开启：selectable 显式 true，或存在 batchDelete 权限时强制开 */
   selectable: ComputedRef<boolean>
   /** 拖拽排序模式：'handle' | 'row' | null（null = 不排序） */
@@ -108,15 +109,12 @@ export function useModelCrud(options: UseModelCrudOptions): UseModelCrudReturn {
   const api = computed(() => toValue(options.api))
   const rowKey = computed(() => model.value.rowKey ?? 'id')
 
-  // ---- 按钮权限：有效权限白名单，缺省空数组 = 只读 ----
-  // 页面可注入「模型声明 ∩ 用户权限」的响应式结果；未注入时维持模型声明原行为。
-  const permissions = computed<readonly ModelPermission[]>(() =>
-    options.permissions !== undefined
-      ? toValue(options.permissions)
-      : (model.value.permissions ?? []),
+  // ---- 按钮权限：由页面注入后端下发的资源级动作码，缺省空数组 = 只读 ----
+  const permissions = computed<readonly PermissionCode[]>(() =>
+    options.permissions !== undefined ? toValue(options.permissions) : [],
   )
 
-  const can = (perm: ModelPermission) => new Set(permissions.value).has(perm)
+  const can = (perm: PermissionCode) => new Set(permissions.value).has(perm)
   const canCreate = computed(() => can('add'))
   const canEdit = computed(() => can('edit'))
   const canDelete = computed(() => can('delete'))

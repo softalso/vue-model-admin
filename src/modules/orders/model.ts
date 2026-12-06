@@ -208,7 +208,6 @@ export const ordersModel = {
   key: 'orders',
   rowKey: 'id',
   fields: [...ordersFields],
-  permissions: ['add', 'edit', 'delete', 'batchDelete', 'view'],
   sortable: { mode: 'handle' },
   formLayout: ordersFreeFormLayout,
 } satisfies ModelDef

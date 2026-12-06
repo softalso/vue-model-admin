@@ -15,7 +15,7 @@ interface AuthUser {
   id: number
   username: string
   name: string
-  role: 'admin' | 'viewer'
+  role: 'admin' | 'editor' | 'viewer'
   menus: string[]
   permissions: string[]
 }

@@ -1,6 +1,6 @@
 /**
  * 操作日志模型（只读表）：覆盖 布尔成功/耗时数字/嵌套设备信息/嵌套变更明细/日期时间。
- * permissions=[]：纯只读，不出任何按钮（含勾选列），仅查询。
+ * 只读能力由后端角色配置决定（任何角色都不下发 model.logs 的写动作码），模型本身只描述字段。
  */
 import { createModelApi } from '@/api/model'
 import { idField, textField } from '@/models/common'
@@ -44,7 +44,6 @@ export const logsModel = {
   key: 'logs',
   rowKey: 'id',
   fields: [...logsFields],
-  permissions: [],
 } satisfies ModelDef
 
 export const logsApi = createModelApi<LogRow>('/logs')

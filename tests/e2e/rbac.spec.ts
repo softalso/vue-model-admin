@@ -45,6 +45,40 @@ test.describe('RBAC 只读角色', () => {
   })
 })
 
+test.describe('RBAC 资源级编辑角色', () => {
+  test('editor 在 orders 页可写，在 users 页仍只读', async ({ page }) => {
+    await login(page, 'editor', 'editor123')
+
+    await page.goto('/models/orders')
+    await expect(page.locator('tr[data-row-key]').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /新\s*增/ })).toBeVisible()
+    await expect(page.getByRole('button', { name: /编\s*辑/ }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /删\s*除/ }).first()).toBeVisible()
+
+    await page.goto('/models/users')
+    await expect(page.locator('tr[data-row-key]').first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /新\s*增/ })).toHaveCount(0)
+    await expect(page.getByRole('button', { name: /查\s*看/ }).first()).toBeVisible()
+    await expect(page.getByRole('button', { name: /编\s*辑/ })).toHaveCount(0)
+  })
+
+  test('editor 直接调用 users 写接口 403，orders 写接口放行', async ({ page }) => {
+    await login(page, 'editor', 'editor123')
+    const token = await page.evaluate(() => localStorage.getItem('token'))
+    expect(token).toBeTruthy()
+    const headers = { Authorization: `Bearer ${token}` }
+
+    const forbidden = await page.request.delete('/api/users/1', { headers })
+    expect(forbidden.status()).toBe(403)
+
+    const updated = await page.request.put('/api/orders/1', {
+      headers,
+      data: { merchant: `E2E-运营-${Date.now()}` },
+    })
+    expect(updated.status()).toBe(200)
+  })
+})
+
 test.describe('RBAC 管理员', () => {
   test('admin 在 users 页保留完整 CRUD 入口', async ({ page }) => {
     await login(page)

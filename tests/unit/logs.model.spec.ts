@@ -33,8 +33,8 @@ function searchOf(field: string) {
 }
 
 describe('logs 模型声明', () => {
-  it('纯只读模型：permissions 为空且不声明排序', () => {
-    expect(logsModel).toMatchObject({ key: 'logs', rowKey: 'id', permissions: [] })
+  it('模型元信息：key / rowKey / 不声明排序', () => {
+    expect(logsModel).toMatchObject({ key: 'logs', rowKey: 'id' })
     expect(logsModel).not.toHaveProperty('sortable')
   })
 
@@ -183,15 +183,5 @@ describe('logs 查询语义', () => {
     const { filters } = normalizeSearch({ operator: '  ', targetId: 'abc' }, logsModel.fields)
 
     expect(filters).toEqual([])
-  })
-
-  it('只读模型不包含任何写权限', () => {
-    const permissions = logsModel.permissions ?? []
-
-    expect(permissions).toHaveLength(0)
-    expect(permissions).not.toContain('add')
-    expect(permissions).not.toContain('edit')
-    expect(permissions).not.toContain('delete')
-    expect(permissions).not.toContain('batchDelete')
   })
 })

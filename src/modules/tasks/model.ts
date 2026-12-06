@@ -54,7 +54,6 @@ export const tasksModel = {
   key: 'tasks',
   rowKey: 'id',
   fields: [...tasksFields],
-  permissions: ['add', 'edit', 'delete', 'import'],
   /** 演示整行拖拽模式：无手柄列，行内任意位置可拖 */
   sortable: { mode: 'row' },
 } satisfies ModelDef

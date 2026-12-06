@@ -32,11 +32,10 @@ function searchOf(field: string) {
 }
 
 describe('contacts 模型声明', () => {
-  it('模型元信息：增删改批删权限、手柄拖拽排序', () => {
+  it('模型元信息：key / rowKey / 手柄拖拽排序', () => {
     expect(contactsModel).toMatchObject({
       key: 'contacts',
       rowKey: 'id',
-      permissions: ['add', 'edit', 'delete', 'batchDelete'],
       sortable: { mode: 'handle' },
     })
   })

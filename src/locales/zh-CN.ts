@@ -146,6 +146,7 @@ export const messages = {
     submitting: '登录中...',
     forgot: '忘记密码？',
     demoHint: '演示账号：admin / admin123',
+    editorHint: '编辑账号：editor / editor123（仅订单可写）',
     viewerHint: '只读账号：viewer / viewer123',
     tokenTrust: '访问令牌 15 分钟有效，过期自动刷新',
     loginSuccess: '登录成功',

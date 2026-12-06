@@ -13,7 +13,9 @@ vi.mock('@/api/auth', () => api)
 import type { AuthUser } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 import { ALL_MENU_KEYS } from '@/types/menu'
-import { ALL_PERMISSION_CODES, type PermissionCode } from '@/types/permission'
+import type { PermissionCode } from '@/types/permission'
+
+import { adminPermissions } from '../helpers/auth'
 
 const admin: AuthUser = {
   id: 1,
@@ -21,7 +23,7 @@ const admin: AuthUser = {
   name: '管理员',
   role: 'admin',
   menus: [...ALL_MENU_KEYS],
-  permissions: [...ALL_PERMISSION_CODES],
+  permissions: adminPermissions(),
 }
 
 beforeEach(() => {
@@ -92,40 +94,47 @@ describe('useAuthStore', () => {
 })
 
 describe('菜单与动作权限判定', () => {
-  it('按 menus / permissions 判定，未知码不命中', () => {
+  it('资源级动作码按菜单收敛：同一动作在不同表可分别授权', () => {
     const store = useAuthStore()
     store.user = {
       ...admin,
       menus: ['model.users', 'model.orders'],
-      permissions: ['view', 'add'],
+      permissions: ['model.users:view', 'model.orders:view', 'model.orders:edit'],
     }
 
     expect(store.hasMenu('model.users')).toBe(true)
     expect(store.hasMenu('model.logs')).toBe(false)
-    expect(store.hasPermission('view')).toBe(true)
-    expect(store.hasPermission('delete')).toBe(false)
+    // orders 可编辑，users 不可编辑
+    expect(store.hasPermission('edit', 'model.orders')).toBe(true)
+    expect(store.hasPermission('edit', 'model.users')).toBe(false)
+    expect(store.hasPermission('view', 'model.users')).toBe(true)
+    // 不传菜单键时按裸动作码判定（当前账号未持有）
+    expect(store.hasPermission('view')).toBe(false)
     // 后端若下发未知码，Set 自然不命中
     expect(store.hasPermission('superAdmin' as PermissionCode)).toBe(false)
   })
 
-  it('批量判定遵循 some / every 语义', () => {
+  it('批量判定遵循 some / every 语义，并支持按菜单收敛', () => {
     const store = useAuthStore()
-    store.user = { ...admin, permissions: ['view', 'edit'] }
+    store.user = {
+      ...admin,
+      permissions: ['model.users:view', 'model.users:edit', 'model.orders:view'],
+    }
 
-    expect(store.hasAnyPermission(['add', 'edit'])).toBe(true)
-    expect(store.hasAnyPermission(['add', 'delete'])).toBe(false)
-    expect(store.hasAllPermissions(['view', 'edit'])).toBe(true)
-    expect(store.hasAllPermissions(['view', 'delete'])).toBe(false)
-    expect(store.hasAllPermissions([])).toBe(true)
+    expect(store.hasAnyPermission(['add', 'edit'], 'model.users')).toBe(true)
+    expect(store.hasAnyPermission(['add', 'delete'], 'model.users')).toBe(false)
+    expect(store.hasAllPermissions(['view', 'edit'], 'model.users')).toBe(true)
+    expect(store.hasAllPermissions(['view', 'edit'], 'model.orders')).toBe(false)
+    expect(store.hasAllPermissions([], 'model.users')).toBe(true)
   })
 
   it('未登录时菜单与动作全部为 false', () => {
     const store = useAuthStore()
 
     expect(store.hasMenu('model.users')).toBe(false)
-    expect(store.hasPermission('view')).toBe(false)
-    expect(store.hasAnyPermission(['view'])).toBe(false)
-    expect(store.hasAllPermissions(['view'])).toBe(false)
+    expect(store.hasPermission('view', 'model.users')).toBe(false)
+    expect(store.hasAnyPermission(['view'], 'model.users')).toBe(false)
+    expect(store.hasAllPermissions(['view'], 'model.users')).toBe(false)
   })
 
   it('登出清理后权限自动收敛', async () => {
@@ -139,6 +148,6 @@ describe('菜单与动作权限判定', () => {
     expect(store.menuSet.size).toBe(0)
     expect(store.permissionSet.size).toBe(0)
     expect(store.hasMenu('model.users')).toBe(false)
-    expect(store.hasPermission('view')).toBe(false)
+    expect(store.hasPermission('view', 'model.users')).toBe(false)
   })
 })

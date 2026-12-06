@@ -32,11 +32,10 @@ function searchOf(field: string) {
 }
 
 describe('articles 模型声明', () => {
-  it('模型元信息：key / rowKey / 增删改权限 / 无拖拽排序', () => {
+  it('模型元信息：key / rowKey / 无拖拽排序', () => {
     expect(articlesModel).toMatchObject({
       key: 'articles',
       rowKey: 'id',
-      permissions: ['add', 'edit', 'delete'],
     })
     expect(articlesModel).not.toHaveProperty('sortable')
   })

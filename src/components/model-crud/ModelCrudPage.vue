@@ -158,6 +158,8 @@ import { useApp } from '@/composables/app'
 import { useAuthStore } from '@/stores/auth'
 import type { ModelApi } from '@/api/model'
 import type { FormLayoutItem, ModelDef } from '@/models/types'
+import type { MenuKey } from '@/types/menu'
+import { ALL_PERMISSION_CODES } from '@/types/permission'
 
 defineOptions({ name: 'ModelCrudPage', inheritAttrs: false })
 
@@ -182,12 +184,15 @@ const attrs = useAttrs()
 
 const auth = useAuthStore()
 
+/** 当前模型对应的菜单/资源键：资源级动作码 = `<menuKey>:<action>` */
+const menuKey = computed(() => `model.${props.model.key}` as MenuKey)
+
 /**
- * 按钮有效权限 = 模型声明（支持什么） ∩ 用户动作权限（能做什么）。
- * 前端只用于 UX；真正的强制点在 Mock/真实后端。
+ * 按钮有效权限完全来自后端下发的资源级动作码（`model.<table>:<action>`）。
+ * 模型只描述字段，不声明按钮；前端只用于 UX，真正的强制点在 Mock/真实后端。
  */
 const effectivePermissions = computed(() =>
-  (props.model.permissions ?? []).filter((code) => auth.hasPermission(code)),
+  ALL_PERMISSION_CODES.filter((code) => auth.hasPermission(code, menuKey.value)),
 )
 
 const crud = useModelCrud({

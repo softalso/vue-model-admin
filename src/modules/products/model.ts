@@ -151,7 +151,6 @@ export const productsModel = {
   key: 'products',
   rowKey: 'id',
   fields: [...productsFields],
-  permissions: ['add', 'edit', 'delete', 'batchDelete', 'view'],
   sortable: { mode: 'row' },
 } satisfies ModelDef
 

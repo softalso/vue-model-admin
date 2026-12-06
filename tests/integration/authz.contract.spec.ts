@@ -15,7 +15,7 @@ interface AuthUser {
   id: number
   username: string
   name: string
-  role: 'admin' | 'viewer'
+  role: 'admin' | 'editor' | 'viewer'
   menus: string[]
   permissions: string[]
 }
@@ -58,28 +58,39 @@ async function expectForbidden(task: Promise<unknown>): Promise<void> {
 }
 
 describe('角色契约', () => {
-  it('admin / viewer 都下发全部菜单键，viewer 仅 view 动作码', async () => {
+  it('admin / editor / viewer 都下发全部菜单键，动作码按资源收敛', async () => {
     const admin = await login('admin', 'admin123')
+    const editor = await login('editor', 'editor123')
     const viewer = await login('viewer', 'viewer123')
 
-    expect(admin.user.menus).toEqual(
+    expect(admin.user.menus).toHaveLength(8)
+    // 动作码来自服务端能力声明，而不是 8 × 7 的无脑全集
+    expect(admin.user.permissions).toHaveLength(28)
+    expect(admin.user.permissions).toEqual(
       expect.arrayContaining([
-        'model.users',
-        'model.orders',
-        'model.products',
-        'model.contacts',
-        'model.articles',
-        'model.invoices',
-        'model.tasks',
-        'model.logs',
+        'model.orders:edit',
+        'model.users:edit',
+        'model.invoices:export',
+        'model.tasks:import',
+        'model.users:batchDelete',
       ]),
     )
-    expect(admin.user.permissions).toEqual(
-      expect.arrayContaining(['view', 'add', 'edit', 'delete', 'batchDelete', 'import', 'export']),
+    // invoices 只读、logs 无按钮：能力声明未包含的写动作不会下发
+    expect(admin.user.permissions).not.toContain('model.invoices:add')
+    expect(admin.user.permissions).not.toContain('model.logs:add')
+
+    expect(editor.user.role).toBe('editor')
+    expect(editor.user.menus).toHaveLength(8)
+    expect(editor.user.permissions).toHaveLength(8)
+    expect(editor.user.permissions).toEqual(
+      expect.arrayContaining(['model.orders:add', 'model.orders:edit', 'model.users:view']),
     )
+    expect(editor.user.permissions).not.toContain('model.users:edit')
+    expect(editor.user.permissions).not.toContain('model.orders:export')
 
     expect(viewer.user.menus).toHaveLength(8)
-    expect(viewer.user.permissions).toEqual(['view'])
+    expect(viewer.user.permissions).toHaveLength(4)
+    expect(viewer.user.permissions.every((code) => code.endsWith(':view'))).toBe(true)
   })
 })
 
@@ -172,6 +183,69 @@ describe('viewer 授权', () => {
   })
 })
 
+describe('editor 资源级授权', () => {
+  it('同一账号：orders 可写，users 只读', async () => {
+    const { accessToken } = await login('editor', 'editor123')
+    const headers = bearer(accessToken)
+
+    // 菜单维度的读取不受动作码影响
+    const users = await client.request<{ rows: unknown[]; total: number }>({
+      url: '/users',
+      headers,
+      expected: 'list',
+    })
+    expect(users.total).toBeGreaterThan(0)
+
+    // users 只有 view → 写接口 403
+    await expectForbidden(
+      client.request({
+        method: 'POST',
+        url: '/users',
+        body: { name: 'editor-用户' },
+        headers,
+        expected: 'data',
+        silent: true,
+      }),
+    )
+    await expectForbidden(
+      client.request({
+        method: 'PUT',
+        url: '/users/1',
+        body: { name: 'editor-用户改' },
+        headers,
+        expected: 'data',
+        silent: true,
+      }),
+    )
+
+    // orders 拥有 add/edit/delete → 写接口放行
+    const created = await client.request<{ id: number }>({
+      method: 'POST',
+      url: '/orders',
+      body: { orderNo: `EDITOR-${Date.now()}` },
+      headers,
+      expected: 'data',
+    })
+    expect(created.id).toBeGreaterThan(0)
+
+    const updated = await client.request<{ id: number; merchant: string }>({
+      method: 'PUT',
+      url: `/orders/${created.id}`,
+      body: { merchant: 'editor-供应商' },
+      headers,
+      expected: 'data',
+    })
+    expect(updated.merchant).toBe('editor-供应商')
+
+    await client.request({
+      method: 'DELETE',
+      url: `/orders/${created.id}`,
+      headers,
+      expected: 'none',
+    })
+  })
+})
+
 describe('admin 授权', () => {
   it('写接口全部放行', async () => {
     const { accessToken } = await login('admin', 'admin123')
@@ -211,10 +285,10 @@ describe('admin 授权', () => {
     expect(batch.deleted).toBeGreaterThanOrEqual(0)
   })
 
-  it('只读表对 admin 仍是 405（授权通过后落到表语义）', async () => {
+  it('只读表未授予写动作码，admin 同样 403（授权先于表语义）', async () => {
     const { accessToken } = await login('admin', 'admin123')
 
-    await expect(
+    await expectForbidden(
       client.request({
         method: 'POST',
         url: '/logs',
@@ -223,7 +297,7 @@ describe('admin 授权', () => {
         expected: 'data',
         silent: true,
       }),
-    ).rejects.toMatchObject({ status: 405 })
+    )
   })
 })
 

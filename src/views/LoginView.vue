@@ -293,6 +293,8 @@
             >
               {{ t('auth.demoHint') }}
               <br />
+              {{ t('auth.editorHint') }}
+              <br />
               {{ t('auth.viewerHint') }}
             </div>
 

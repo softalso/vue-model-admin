@@ -20,7 +20,7 @@ const admin: AuthUser = {
   name: '管理员',
   role: 'admin',
   menus: ['model.users', 'model.orders'],
-  permissions: ['view'],
+  permissions: ['model.users:view'],
 }
 
 const Stub = { render: () => null }

@@ -55,11 +55,10 @@ beforeEach(() => {
 })
 
 describe('products 模型声明', () => {
-  it('模型元信息：key / rowKey / 权限 / 整行拖拽排序', () => {
+  it('模型元信息：key / rowKey / 整行拖拽排序', () => {
     expect(productsModel).toMatchObject({
       key: 'products',
       rowKey: 'id',
-      permissions: ['add', 'edit', 'delete', 'batchDelete', 'view'],
       sortable: { mode: 'row' },
     })
   })

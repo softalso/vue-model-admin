@@ -29,7 +29,8 @@ import { invoicesModel } from '@/modules/invoices/model'
 import { tasksModel } from '@/modules/tasks/model'
 import type { ModelApi } from '@/api/model'
 import type { ModelDef } from '@/models/types'
-import { createAuthPinia, type AuthFixtureOptions } from '../helpers/auth'
+import type { ScopedPermission } from '@/types/permission'
+import { createAuthPinia, viewerPermissions, type AuthFixtureOptions } from '../helpers/auth'
 import { createModelApi, createModelDef } from '../fixtures/model'
 
 let routeSeq = 0
@@ -80,16 +81,23 @@ beforeEach(() => {
 })
 
 describe('ModelCrudPage 权限开关', () => {
-  it('无 add 权限时默认工具栏不渲染新增按钮', async () => {
-    const wrapper = await mountPage(createModelDef({ permissions: [] }), createModelApi())
+  it('后端未下发 add 时默认工具栏不渲染新增按钮', async () => {
+    const wrapper = await mountPage(createModelDef(), createModelApi(), {}, { permissions: [] })
 
     expect(wrapper.find('.pro-table .ant-btn-primary').exists()).toBe(false)
 
     wrapper.unmount()
   })
 
-  it('有 add 权限时默认工具栏渲染新增按钮', async () => {
-    const wrapper = await mountPage(createModelDef({ permissions: ['add'] }), createModelApi())
+  it('后端下发 model.users:add 时渲染新增按钮', async () => {
+    const wrapper = await mountPage(
+      createModelDef(),
+      createModelApi(),
+      {},
+      {
+        permissions: ['model.users:add'],
+      },
+    )
 
     expect(wrapper.find('.pro-table .ant-btn-primary').exists()).toBe(true)
 
@@ -98,9 +106,12 @@ describe('ModelCrudPage 权限开关', () => {
 
   it('工具栏插槽收到 canCreate 与 canBatchDelete 作用域参数', async () => {
     const wrapper = await mountPage(
-      createModelDef({ permissions: ['add', 'batchDelete'] }),
+      createModelDef(),
       createModelApi(),
       { toolbar: toolbarProbe() },
+      {
+        permissions: ['model.users:add', 'model.users:batchDelete'],
+      },
     )
 
     const probe = wrapper.find('.toolbar-probe')
@@ -111,9 +122,12 @@ describe('ModelCrudPage 权限开关', () => {
   })
 
   it('工具栏插槽内容替换默认按钮', async () => {
-    const wrapper = await mountPage(createModelDef({ permissions: ['add'] }), createModelApi(), {
-      toolbar: toolbarProbe(),
-    })
+    const wrapper = await mountPage(
+      createModelDef(),
+      createModelApi(),
+      { toolbar: toolbarProbe() },
+      { permissions: ['model.users:add'] },
+    )
 
     expect(wrapper.find('.toolbar-probe').exists()).toBe(true)
     expect(wrapper.find('.pro-table .ant-btn-primary').exists()).toBe(false)
@@ -128,7 +142,6 @@ describe('ModelCrudPage 列显隐记忆（T18）', () => {
   /** 带 hidden 字段的模型：secret 为 schema 默认隐藏列 */
   function modelWithHidden() {
     return createModelDef({
-      permissions: [],
       fields: [
         { prop: 'id', label: 'ID', kind: 'number' },
         { prop: 'name', label: 'Name', kind: 'text' },
@@ -149,7 +162,8 @@ describe('ModelCrudPage 列显隐记忆（T18）', () => {
 
     const wrapper = mount(ModelCrudPage, {
       props: { model, api },
-      global: { plugins: [i18n, router, createAuthPinia()] },
+      // 列显隐用例只关心数据列，不注入动作权限，避免操作列/勾选列干扰表头断言
+      global: { plugins: [i18n, router, createAuthPinia({ permissions: [] })] },
     })
     await flushPromises()
     await flushPromises()
@@ -204,8 +218,8 @@ describe('ModelCrudPage 列显隐记忆（T18）', () => {
 })
 
 describe('ModelCrudPage 用户动作权限收敛', () => {
-  /** 只读用户：仅 view 动作码 */
-  const viewer = { role: 'viewer' as const, permissions: ['view' as const] }
+  /** 只读用户：所有菜单仅 view 动作码 */
+  const viewer = { role: 'viewer' as const, permissions: viewerPermissions() }
 
   /** 返回一行数据的列表桩，保证操作列真实渲染 */
   function rowsApi() {
@@ -220,12 +234,9 @@ describe('ModelCrudPage 用户动作权限收敛', () => {
   }
 
   it('viewer 在 users 页只剩「查看」，无新增 / 批删 / 编辑 / 删除', async () => {
-    const model = createModelDef({
-      permissions: ['add', 'edit', 'delete', 'view', 'batchDelete'],
-    })
-    const wrapper = await mountPage(model, rowsApi(), {}, viewer)
+    const wrapper = await mountPage(createModelDef(), rowsApi(), {}, viewer)
 
-    // 无新增主按钮、无批删（batchDelete 被 ∩ 过滤后勾选列也不出现）
+    // 无新增主按钮、无批删（后端未下发 write 动作码）
     expect(wrapper.find('.pro-table .ant-btn-primary').exists()).toBe(false)
     // 操作列只剩查看
     const links = wrapper.findAll('tbody .ant-btn-link')
@@ -255,6 +266,37 @@ describe('ModelCrudPage 用户动作权限收敛', () => {
 
     wrapper.unmount()
   })
+
+  it('资源级权限：同一账号 orders 可写、users 只读', async () => {
+    const permissions: ScopedPermission[] = [
+      'model.users:view',
+      'model.orders:view',
+      'model.orders:add',
+      'model.orders:edit',
+      'model.orders:delete',
+      'model.orders:batchDelete',
+    ]
+    const fixture = { role: 'editor' as const, permissions }
+
+    const usersPage = await mountPage(createModelDef({ key: 'users' }), rowsApi(), {}, fixture)
+    expect(usersPage.find('.pro-table .ant-btn-primary').exists()).toBe(false)
+    expect(
+      usersPage.findAll('tbody .ant-btn-link').map((button) => button.text().replace(/\s/g, '')),
+    ).toEqual([i18n.global.t('modelCrud.view')])
+    usersPage.unmount()
+
+    const ordersPage = await mountPage(createModelDef({ key: 'orders' }), rowsApi(), {}, fixture)
+    expect(ordersPage.find('.pro-table .ant-btn-primary').exists()).toBe(true)
+    const labels = ordersPage
+      .findAll('tbody .ant-btn-link')
+      .map((button) => button.text().replace(/\s/g, ''))
+    expect(labels).toEqual([
+      i18n.global.t('modelCrud.view'),
+      i18n.global.t('modelCrud.edit'),
+      i18n.global.t('modelCrud.delete'),
+    ])
+    ordersPage.unmount()
+  })
 })
 
 describe('ModelCrudPage 单删清理', () => {
@@ -266,7 +308,7 @@ describe('ModelCrudPage 单删清理', () => {
     const list = vi.fn(async () => ({ rows, total: rows.length }))
     const remove = vi.fn(async () => undefined)
     const api = createModelApi({ list, remove })
-    const model = createModelDef({ permissions: ['delete', 'batchDelete'] })
+    const model = createModelDef()
 
     const wrapper = await mountPage(model, api)
     const tableCrud = wrapper.getComponent(ProCrudPage).vm.crud

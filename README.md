@@ -49,7 +49,7 @@
 | 能力     | 说明                                                                                                                           | 位置                                              |
 | -------- | ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
 | 登录页   | `/login` 独立免壳路由，左侧品牌区 + 右侧玻璃卡表单，随全局主题切换；表单带必填校验与内联错误提示                               | `src/views/LoginView.vue`                         |
-| 演示账号 | `admin / admin123`（管理员，全部菜单 + 全部动作码）、`viewer / viewer123`（只读，全部菜单 + `['view']`）                       | `mock/auth.ts`                                    |
+| 演示账号 | `admin / admin123`（全量）、`editor / editor123`（仅订单可写）、`viewer / viewer123`（只读）                                   | `mock/auth.ts`                                    |
 | 会话存储 | Bearer Access Token + Refresh Token，存 `localStorage`，key 为 `token` / `refresh-token`；用户信息只在内存，刷新后由 `me` 恢复 | `src/api/authStorage.ts` / `src/stores/auth.ts`   |
 | 路由守卫 | 受保护路由未登录跳 `/login?redirect=...`，登录成功回跳；已登录访问 `/login` 重定向首页；未知路径进 404                         | `src/router/guard.ts`                             |
 | 接口鉴权 | Mock 默认开启（`MOCK_AUTH !== '0'`）对 `/api/*` 校验 Bearer；登录/刷新接口与文件 GET 白名单除外                                | `mock/auth.ts` / `mock/routes.ts`                 |
@@ -62,39 +62,43 @@
 
 两层最小闭环：**菜单/页面访问** 与 **按钮动作** 使用两套独立标识，不能混用。
 
-| 层            | 标识                         | 单一来源                  | 生效位置                                                  |
-| ------------- | ---------------------------- | ------------------------- | --------------------------------------------------------- |
-| 菜单 / 页面   | `MenuKey`（`model.<table>`） | `src/types/menu.ts`       | 侧栏菜单过滤、路由 `meta.menuKey` 守卫、Mock GET/查询接口 |
-| 按钮 / 写操作 | `PermissionCode`（动作码）   | `src/types/permission.ts` | `ModelDef.permissions ∩ 用户 permissions`、Mock 写接口    |
+| 层            | 标识                                                                       | 单一来源                  | 生效位置                                                  |
+| ------------- | -------------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------- |
+| 菜单 / 页面   | `MenuKey`（`model.<table>`）                                               | `src/types/menu.ts`       | 侧栏菜单过滤、路由 `meta.menuKey` 守卫、Mock GET/查询接口 |
+| 按钮 / 写操作 | `ScopedPermission`（`<MenuKey>:<PermissionCode>`，如 `model.orders:edit`） | `src/types/permission.ts` | 后端 `user.permissions` → ModelCrudPage 按钮、Mock 写接口 |
 
 > 关键澄清：`view` 只表示「查看详情」按钮，不是页面访问权限；页面访问只由 `MenuKey` 决定。
+>
+> 模型定义（`ModelDef`）只描述字段与布局，**不声明 `permissions`**；按钮显隐完全由后端下发的资源级动作码决定，前端不再做「模型能力 ∩ 用户权限」的二次收敛。
 
-**动作码**：`view` / `add` / `edit` / `delete` / `batchDelete` / `import` / `export`，跨模型共享；某模型实际展示哪些按钮，由 `ModelDef.permissions` 声明。
+**动作码**：原子动作 `view` / `add` / `edit` / `delete` / `batchDelete` / `import` / `export`；后端按「表 × 动作」下发资源级码 `model.<table>:<action>`，可表达「能编辑订单、不能编辑用户」。Mock 的服务端能力声明集中在 `mock/auth.ts` 的 `TABLE_ACTIONS`。
 
 **演示账号与预期行为**
 
-| 账号               | 角色     | menus           | permissions     | 预期表现                                         |
-| ------------------ | -------- | --------------- | --------------- | ------------------------------------------------ |
-| `admin/admin123`   | `admin`  | 全部 8 个菜单键 | 全部 7 个动作码 | 菜单全量、按钮按模型声明全量、所有写接口 200     |
-| `viewer/viewer123` | `viewer` | 全部 8 个菜单键 | `['view']`      | 可浏览所有模型页；仅「查看」按钮；所有写接口 403 |
+| 账号               | 角色     | menus           | permissions                                                    | 预期表现                                               |
+| ------------------ | -------- | --------------- | -------------------------------------------------------------- | ------------------------------------------------------ |
+| `admin/admin123`   | `admin`  | 全部 8 个菜单键 | 全部 28 个资源级动作码（各表能力声明的并集）                   | 菜单全量、按钮按服务端能力全量、已声明写动作的接口 200 |
+| `editor/editor123` | `editor` | 全部 8 个菜单键 | 4 个 `:view` + 订单 `add/edit/delete/batchDelete`              | 所有页可浏览；仅订单页可写；其它写接口 403             |
+| `viewer/viewer123` | `viewer` | 全部 8 个菜单键 | 4 个 `:view`（仅支持查看的表：users/orders/products/invoices） | 可浏览所有模型页；仅「查看」按钮；所有写接口 403       |
 
-**Mock 授权矩阵**（认证 401 → 菜单/动作 403 → 表语义如只读表 405）：
+**Mock 授权矩阵**（认证 401 → 菜单/动作 403 → 表语义；授权检查先于只读表 405）：
 
-| 请求                          | 所需条件                  |
-| ----------------------------- | ------------------------- |
-| `GET /api/<table>`            | `menuKey = model.<table>` |
-| `POST /api/<table>/search`    | `menuKey = model.<table>` |
-| `GET /api/<table>/options/*`  | `menuKey = model.<table>` |
-| `POST /api/<table>`           | `add`                     |
-| `PUT /api/<table>/:id`        | `edit`                    |
-| `DELETE /api/<table>/:id`     | `delete`                  |
-| `DELETE /api/<table>?ids=...` | `batchDelete`             |
-| `POST /api/files`             | 仅登录                    |
+| 请求                          | 所需条件                    |
+| ----------------------------- | --------------------------- |
+| `GET /api/<table>`            | `menuKey = model.<table>`   |
+| `POST /api/<table>/search`    | `menuKey = model.<table>`   |
+| `GET /api/<table>/options/*`  | `menuKey = model.<table>`   |
+| `POST /api/<table>`           | `model.<table>:add`         |
+| `PUT /api/<table>/:id`        | `model.<table>:edit`        |
+| `DELETE /api/<table>/:id`     | `model.<table>:delete`      |
+| `DELETE /api/<table>?ids=...` | `model.<table>:batchDelete` |
+| `POST /api/files`             | 仅登录                      |
 
 - 无权限统一返回 HTTP 403 `{ code: 403, message: '无权限执行该操作' }`。
 - 缺少菜单键的用户：侧栏隐藏对应入口；直接访问 `/models/<table>` 进入 `/forbidden`（403 页面）。
 - `MOCK_AUTH=0` 时认证与授权同时关闭，既有集成测试行为不变。
-- 角色仍由 Mock 静态配置；本期不做角色管理 UI、菜单 CRUD、运行期动态授权与资源级动作码。
+- 角色仍由 Mock 静态配置（`TABLE_ACTIONS` + 账号权限）；已支持资源级动作码，但未做角色管理 UI、菜单 CRUD、行级/字段级数据权限与权限热更新。
+- 服务端能力声明未包含的动作（如 invoices 的 add、logs 的任何写动作）不会下发给任何角色，前端因此也不会渲染对应按钮。
 
 ## CRUD 模板体系
 
@@ -179,7 +183,7 @@
 
 | 能力       | 说明                                                                                                                              |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| 按钮权限   | `permissions` 白名单：`add` / `edit` / `delete` / `view` / `import` / `export` / `batchDelete`；实际按钮 = 模型声明 ∩ 用户动作码  |
+| 按钮权限   | 模型不声明权限；按钮完全由后端 `user.permissions` 中的资源级码（`model.<table>:<action>`）驱动                                    |
 | 勾选与批删 | `selectable` 开启勾选；存在 `batchDelete` 时强制开启。勾选跨页保留                                                                |
 | 行拖拽     | `sortable: { mode: 'handle' \| 'row' }`，仅本地重排，不持久化                                                                     |
 | 详情弹窗   | `view` 权限开放「查看」，详情展示全量字段（含 `hidden`），`detailable:false` 可摘除敏感字段，`detailOptions.hideEmpty` 可收起空行 |
@@ -269,7 +273,7 @@ npm install          # 安装依赖
 npm run dev          # 开发服务器（默认 http://localhost:5173）
 ```
 
-打开后会先进入登录页，使用演示账号 `admin / admin123` 登录（只读账号 `viewer / viewer123`），再通过左栏菜单进入首页、关于或「数据表」下各模型页。
+打开后会先进入登录页，使用演示账号 `admin / admin123` 登录（编辑账号 `editor / editor123`、只读账号 `viewer / viewer123`），再通过左栏菜单进入首页、关于或「数据表」下各模型页。
 
 > 开发环境 Mock 默认校验 Bearer；若只想临时关闭鉴权（例如调试接口），可在启动前设置 `MOCK_AUTH=0`：PowerShell 用 `$env:MOCK_AUTH='0'; pnpm dev`。
 

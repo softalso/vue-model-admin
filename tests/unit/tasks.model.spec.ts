@@ -32,11 +32,10 @@ function searchOf(field: string) {
 }
 
 describe('tasks 模型声明', () => {
-  it('模型元信息：key / rowKey / 权限 / 整行拖拽排序', () => {
+  it('模型元信息：key / rowKey / 整行拖拽排序', () => {
     expect(tasksModel).toMatchObject({
       key: 'tasks',
       rowKey: 'id',
-      permissions: ['add', 'edit', 'delete', 'import'],
       sortable: { mode: 'row' },
     })
   })

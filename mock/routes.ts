@@ -755,9 +755,9 @@ function requireMenu(actor: MockAuthUser, key: TableKey): void {
   if (!hasMenu(actor, `model.${key}`)) throw new HttpError(403, PERMISSION_DENIED)
 }
 
-/** 写操作：要求对应动作权限码 */
-function requireAction(actor: MockAuthUser, code: string): void {
-  if (!hasPermission(actor, code)) throw new HttpError(403, PERMISSION_DENIED)
+/** 写操作：要求对应资源级动作码（`model.<table>:<action>`） */
+function requireAction(actor: MockAuthUser, key: TableKey, code: string): void {
+  if (!hasPermission(actor, `model.${key}:${code}`)) throw new HttpError(403, PERMISSION_DENIED)
 }
 
 /**
@@ -778,13 +778,13 @@ function authorizeTable(
   if (sub == null && method === 'GET') return requireMenu(actor, key)
   if (segments.length === 3 && sub === 'search') return requireMenu(actor, key)
   if (sub == null) {
-    if (method === 'POST') return requireAction(actor, 'add')
-    if (method === 'DELETE') return requireAction(actor, 'batchDelete')
+    if (method === 'POST') return requireAction(actor, key, 'add')
+    if (method === 'DELETE') return requireAction(actor, key, 'batchDelete')
     return
   }
   if (/^\d+$/.test(sub)) {
-    if (method === 'PUT') return requireAction(actor, 'edit')
-    if (method === 'DELETE') return requireAction(actor, 'delete')
+    if (method === 'PUT') return requireAction(actor, key, 'edit')
+    if (method === 'DELETE') return requireAction(actor, key, 'delete')
   }
 }
 

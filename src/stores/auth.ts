@@ -38,19 +38,23 @@ export const useAuthStore = defineStore('auth', {
       return this.menuSet.has(key)
     },
 
-    /** 是否拥有指定动作权限（按钮 + 写接口） */
-    hasPermission(code: PermissionCode): boolean {
-      return this.permissionSet.has(code)
+    /**
+     * 是否拥有指定动作权限（按钮 + 写接口）。
+     * 传 `menuKey` 时按资源级动作码 `<menuKey>:<code>` 判定；不传时回退裸动作码，
+     * 供引擎/单测在不依赖具体页面的场景使用。
+     */
+    hasPermission(code: PermissionCode, menuKey?: MenuKey): boolean {
+      return this.permissionSet.has(menuKey ? `${menuKey}:${code}` : code)
     },
 
-    /** 任一动作权限命中 */
-    hasAnyPermission(codes: readonly PermissionCode[]): boolean {
-      return codes.some((code) => this.permissionSet.has(code))
+    /** 任一动作权限命中（可选按菜单收敛） */
+    hasAnyPermission(codes: readonly PermissionCode[], menuKey?: MenuKey): boolean {
+      return codes.some((code) => this.hasPermission(code, menuKey))
     },
 
-    /** 全部动作权限命中 */
-    hasAllPermissions(codes: readonly PermissionCode[]): boolean {
-      return codes.every((code) => this.permissionSet.has(code))
+    /** 全部动作权限命中（可选按菜单收敛） */
+    hasAllPermissions(codes: readonly PermissionCode[], menuKey?: MenuKey): boolean {
+      return codes.every((code) => this.hasPermission(code, menuKey))
     },
 
     async login(payload: LoginPayload): Promise<AuthUser> {

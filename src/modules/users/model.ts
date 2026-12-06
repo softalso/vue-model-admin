@@ -60,7 +60,6 @@ export const usersModel = {
   key: 'users',
   rowKey: 'id',
   fields: [...usersFields],
-  permissions: ['add', 'edit', 'delete', 'view', 'batchDelete'],
   sortable: { mode: 'handle' },
 } satisfies ModelDef
 

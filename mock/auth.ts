@@ -18,10 +18,10 @@ export interface MockAuthUser {
   id: number
   username: string
   name: string
-  role: 'admin' | 'viewer'
+  role: 'admin' | 'editor' | 'viewer'
   /** 可进入的菜单键（`model.<table>`）；沿用前端命名约定，不反向依赖 src 类型 */
   menus: string[]
-  /** 动作权限码 */
+  /** 资源级动作码（`model.<table>:<action>`） */
   permissions: string[]
 }
 
@@ -41,18 +41,45 @@ interface RefreshSession {
   expiresAt: number
 }
 
-const ALL_PERMISSIONS = ['view', 'add', 'edit', 'delete', 'batchDelete', 'import', 'export']
+/**
+ * 服务端能力声明：每张表允许哪些动作。
+ *
+ * 这是后端授权数据的唯一来源——资源级权限只从这里生成，前端不再维护
+ * `ModelDef.permissions`；新增/下线某个表的按钮能力，只改这里。
+ */
+const ORDERS_ACTIONS = ['add', 'edit', 'delete', 'batchDelete', 'view']
+export const TABLE_ACTIONS: Record<string, readonly string[]> = {
+  'model.users': ['add', 'edit', 'delete', 'view', 'batchDelete'],
+  'model.orders': ORDERS_ACTIONS,
+  'model.products': ['add', 'edit', 'delete', 'batchDelete', 'view'],
+  'model.contacts': ['add', 'edit', 'delete', 'batchDelete'],
+  'model.articles': ['add', 'edit', 'delete'],
+  'model.invoices': ['view', 'export'],
+  'model.tasks': ['add', 'edit', 'delete', 'import'],
+  'model.logs': [],
+}
 
 /** 全部菜单键（与 src/types/menu.ts 的 MenuKey 保持一致） */
-const ALL_MENUS = [
-  'model.users',
-  'model.orders',
-  'model.products',
-  'model.contacts',
-  'model.articles',
-  'model.invoices',
-  'model.tasks',
-  'model.logs',
+const ALL_MENUS = Object.keys(TABLE_ACTIONS)
+
+/** 资源级动作码：菜单键 + 动作（`model.<table>:<action>`） */
+function scoped(menuKey: string, codes: readonly string[]): string[] {
+  return codes.map((code) => `${menuKey}:${code}`)
+}
+
+/** admin：所有表声明的全部动作 */
+const ALL_SCOPED_PERMISSIONS = Object.entries(TABLE_ACTIONS).flatMap(([menuKey, codes]) =>
+  scoped(menuKey, codes),
+)
+
+/** viewer：只保留各表声明了 view 的菜单（viewer 基线，也是 editor 的基线） */
+const VIEW_PERMISSIONS = Object.entries(TABLE_ACTIONS).flatMap(([menuKey, codes]) =>
+  codes.includes('view') ? [`${menuKey}:view`] : [],
+)
+
+/** editor：所有页面可查看，仅订单可写（订单声明的全部动作） */
+const EDITOR_PERMISSIONS = [
+  ...new Set([...VIEW_PERMISSIONS, ...scoped('model.orders', ORDERS_ACTIONS)]),
 ]
 
 const ACCOUNTS: Account[] = [
@@ -64,18 +91,29 @@ const ACCOUNTS: Account[] = [
       name: '管理员',
       role: 'admin',
       menus: ALL_MENUS,
-      permissions: ALL_PERMISSIONS,
+      permissions: ALL_SCOPED_PERMISSIONS,
+    },
+  },
+  {
+    password: 'editor123',
+    user: {
+      id: 2,
+      username: 'editor',
+      name: '运营编辑',
+      role: 'editor',
+      menus: ALL_MENUS,
+      permissions: EDITOR_PERMISSIONS,
     },
   },
   {
     password: 'viewer123',
     user: {
-      id: 2,
+      id: 3,
       username: 'viewer',
       name: '只读用户',
       role: 'viewer',
       menus: ALL_MENUS,
-      permissions: ['view'],
+      permissions: VIEW_PERMISSIONS,
     },
   },
 ]

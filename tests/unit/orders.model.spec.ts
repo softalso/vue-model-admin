@@ -36,11 +36,10 @@ function textOf(node: unknown): string {
 }
 
 describe('orders 模型声明', () => {
-  it('模型元信息：key / rowKey / 权限 / 拖拽排序', () => {
+  it('模型元信息：key / rowKey / 拖拽排序', () => {
     expect(ordersModel).toMatchObject({
       key: 'orders',
       rowKey: 'id',
-      permissions: ['add', 'edit', 'delete', 'batchDelete', 'view'],
       sortable: { mode: 'handle' },
     })
   })

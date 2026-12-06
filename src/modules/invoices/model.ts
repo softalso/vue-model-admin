@@ -44,8 +44,6 @@ export const invoicesModel = {
   key: 'invoices',
   rowKey: 'id',
   fields: [...invoicesFields],
-  /** 演示：只读不改删、不批删、可查看详情（批删按钮需勾选列，这里不开） */
-  permissions: ['view', 'export'],
 } satisfies ModelDef
 
 export const invoicesApi = createModelApi<InvoiceRow>('/invoices')

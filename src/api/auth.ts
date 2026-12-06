@@ -11,7 +11,7 @@ export interface AuthUser {
   username: string
   name: string
   avatar?: string
-  role: 'admin' | 'viewer'
+  role: 'admin' | 'editor' | 'viewer'
   /** 角色可进入的菜单集合（服务端按角色解析后下发） */
   menus: MenuKey[]
   /** 动作权限码；保持 wire 形状 `string[]`，对后端未知码宽容 */

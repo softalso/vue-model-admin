@@ -149,6 +149,7 @@ export const messages: MessageSchema = {
     submitting: 'Signing in...',
     forgot: 'Forgot password?',
     demoHint: 'Demo account: admin / admin123',
+    editorHint: 'Editor account: editor / editor123 (orders only)',
     viewerHint: 'Read-only account: viewer / viewer123',
     tokenTrust: 'Access token valid for 15 minutes, refreshed automatically',
     loginSuccess: 'Signed in',

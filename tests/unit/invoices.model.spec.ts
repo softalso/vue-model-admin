@@ -32,11 +32,10 @@ function searchOf(field: string) {
 }
 
 describe('invoices 模型声明', () => {
-  it('模型元信息：只读权限、无批删、无拖拽排序', () => {
+  it('模型元信息：key / rowKey / 无拖拽排序', () => {
     expect(invoicesModel).toMatchObject({
       key: 'invoices',
       rowKey: 'id',
-      permissions: ['view', 'export'],
     })
     expect(invoicesModel).not.toHaveProperty('sortable')
   })
@@ -167,15 +166,5 @@ describe('invoices 查询与载荷语义', () => {
     })
 
     expect(payload).toMatchObject({ company: '', buyer: '', remark: '' })
-  })
-
-  it('只读模型不具备新增 / 编辑 / 删除 / 批删权限', () => {
-    const permissions = invoicesModel.permissions ?? []
-
-    expect(permissions).not.toContain('add')
-    expect(permissions).not.toContain('edit')
-    expect(permissions).not.toContain('delete')
-    expect(permissions).not.toContain('batchDelete')
-    expect(permissions).toContain('view')
   })
 })

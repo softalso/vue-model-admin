@@ -11,7 +11,6 @@
  */
 import type { ColProps, Rule, TableColumnType } from 'antdv-next'
 import type { SearchField } from '@/c/pro-search/types'
-import type { PermissionCode } from '@/types/permission'
 
 /**
  * 表单控件默认的时间值格式：控件产出与 fromWire 回填共用同一份常量，
@@ -194,22 +193,6 @@ export interface FieldDef {
   formRules?: Rule[]
 }
 
-/**
- * 模型按钮权限：显式白名单，缺省 = 空数组 = 纯只读。
- *
- * 动作码定义收敛到 `src/types/permission.ts`（跨模型共享），这里保留别名
- * 以维持现有模块 import 不破坏。
- */
-export type ModelPermission = PermissionCode
-
-/**
- * 模型按钮权限来源：
- * - 页面传值：静态数组（ModelDef.permissions）或运行时动态数组（页面 ref），当前用静态
- * - 后续对接后端：把这里改成 Ref/响应式/请求结果的折叠，消费侧已统一走
- *   canCreate/canEdit 等派生访问点，不感知来源变化
- */
-export type ModelPermissions = readonly ModelPermission[]
-
 /** 布局渲染上下文：render 节点回调可拿到响应式表单对象，直接读写值 */
 export interface FormLayoutRenderCtx {
   /** 表单响应式对象（与 FieldEffectCtx.form 同源，直接读写其属性） */
@@ -262,7 +245,12 @@ export interface FormLayout {
   groups?: FormLayoutItem[]
 }
 
-/** 一张表（模型）的完整描述：引擎只依赖这个对象渲染页面 */
+/**
+ * 一张表（模型）的完整描述：引擎只依赖这个对象渲染页面。
+ *
+ * 模型只描述「数据长什么样」（字段字典、主键、布局），不声明按钮权限；
+ * 按钮显隐由后端下发的资源级动作码（`model.<table>:<action>`）决定。
+ */
 export interface ModelDef {
   /** 模型唯一 key（路径 /models/:key 与后端 /api/:key 对齐） */
   key: string
@@ -270,11 +258,6 @@ export interface ModelDef {
   rowKey?: string
   /** 字段字典（顺序即表格列顺序） */
   fields: FieldDef[]
-  /**
-   * 按钮权限白名单：数组里放什么就渲染哪些操作按钮（工具栏 + 操作列）。
-   * 显式声明，缺省空数组 = 纯只读；后续可改为动态来源对接后端。
-   */
-  permissions?: ModelPermissions
   /**
    * 勾选列独立入口（列头 checkbox 排）。
    * 注意：存在 batchDelete 权限时强制开启，即使该值为 false/缺省。

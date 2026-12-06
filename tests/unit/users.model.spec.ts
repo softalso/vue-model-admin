@@ -19,11 +19,10 @@ function fieldOf(prop: string): FieldDef {
 }
 
 describe('users 模型声明', () => {
-  it('模型元信息：key / rowKey / 权限 / 拖拽排序', () => {
+  it('模型元信息：key / rowKey / 拖拽排序', () => {
     expect(usersModel).toMatchObject({
       key: 'users',
       rowKey: 'id',
-      permissions: ['add', 'edit', 'delete', 'view', 'batchDelete'],
       sortable: { mode: 'handle' },
     })
   })
