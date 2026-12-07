@@ -97,7 +97,7 @@ type ScopedPermission = `${MenuKey}:${PermissionCode}`
 
 ## 八、后续进度（2026-12-06 回填）
 
-角色管理已按 `docs/rbac-role-management-plan-2026-12-06.md` 落地：
+角色管理已按 `docs/rbac/rbac-role-management-plan-2026-12-06.md` 落地：
 
 - 角色改为数据表（`mock/data/roles.json`），支持菜单 × 动作自由组合、CRUD、复制、账号绑定与成员迁移；
 - 登录 / me / 每次业务请求从角色实时解析权限，角色改动对接口立即生效；

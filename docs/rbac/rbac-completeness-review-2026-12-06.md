@@ -5,9 +5,9 @@
 - 范围：登录 / 角色 / 菜单权限 / 资源级动作权限的现状复核
 - 依据：
   - `docs/auth-login-session-closure-plan-2026-12-02.md`
-  - `docs/rbac-permission-closure-plan-2026-12-04.md`
-  - `docs/rbac-resource-permissions-plan-2026-12-05.md`
-  - `docs/rbac-role-management-plan-2026-12-06.md`
+  - `docs/rbac/rbac-permission-closure-plan-2026-12-04.md`
+  - `docs/rbac/rbac-resource-permissions-plan-2026-12-05.md`
+  - `docs/rbac/rbac-role-management-plan-2026-12-06.md`
   - `docs/project-review-2026-11-24.md`（SEC-01/02、AR-01、AR-08）
 - 状态说明：本文只记录问题、决策与待办，**不代表已经修改代码**。
 

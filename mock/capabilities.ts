@@ -21,7 +21,7 @@ export const TABLE_ACTIONS: Record<string, readonly string[]> = {
 /**
  * 系统菜单支持的动作（角色管理页自身的增删改）。
  * 页面 / 列表读取由 `system.roles` 菜单键控制；`view` 只表示「查看详情」，
- * 角色页暂无详情弹窗，因此不声明 view（详见 rbac-completeness-review-2026-12-06.md）。
+ * 角色页暂无详情弹窗，因此不声明 view（详见 docs/rbac/rbac-completeness-review-2026-12-06.md）。
  */
 export const SYSTEM_ACTIONS = ['add', 'edit', 'delete'] as const
 

@@ -166,20 +166,20 @@ interface MockAccount {
 
 ### 5.2 修改
 
-| 文件                                                | 内容                                                                 |
-| --------------------------------------------------- | -------------------------------------------------------------------- |
-| `src/types/menu.ts`                                 | 增加 `system.roles` 与 `ALL_MENU_KEYS`                               |
-| `mock/auth.ts`                                      | 账号改存 `roleCode`；登录/me 走角色解析；移除静态权限；导出解析结果  |
-| `mock/routes.ts`                                    | `/api/roles`、`/api/accounts` 路由与授权；`verifyAccessToken` 异步化 |
-| `src/stores/auth.ts`                                | 新增 `refreshUser()`                                                 |
-| `src/router/index.ts`                               | `/system/roles` 路由                                                 |
-| `src/components/layout/useMenu.ts`                  | 系统管理分组与菜单过滤                                               |
-| `src/components/layout/useTabs.ts`                  | 无权页签清理钩子                                                     |
-| `src/components/layout/AdminLayout.vue`             | 监听权限变化，清理页签 / 处理当前路由越权                            |
-| `src/locales/zh-CN.ts` / `en-US.ts`                 | 系统管理、角色管理、权限矩阵、账号绑定文案                           |
-| `tests/helpers/auth.ts`                             | 角色夹具：按角色菜单/权限构造，兼容新角色                            |
-| `README.md`                                         | 角色管理、账号绑定、动态授权边界                                     |
-| `docs/rbac-resource-permissions-plan-2026-12-05.md` | 回填「角色管理后置」的进度说明                                       |
+| 文件                                                     | 内容                                                                 |
+| -------------------------------------------------------- | -------------------------------------------------------------------- |
+| `src/types/menu.ts`                                      | 增加 `system.roles` 与 `ALL_MENU_KEYS`                               |
+| `mock/auth.ts`                                           | 账号改存 `roleCode`；登录/me 走角色解析；移除静态权限；导出解析结果  |
+| `mock/routes.ts`                                         | `/api/roles`、`/api/accounts` 路由与授权；`verifyAccessToken` 异步化 |
+| `src/stores/auth.ts`                                     | 新增 `refreshUser()`                                                 |
+| `src/router/index.ts`                                    | `/system/roles` 路由                                                 |
+| `src/components/layout/useMenu.ts`                       | 系统管理分组与菜单过滤                                               |
+| `src/components/layout/useTabs.ts`                       | 无权页签清理钩子                                                     |
+| `src/components/layout/AdminLayout.vue`                  | 监听权限变化，清理页签 / 处理当前路由越权                            |
+| `src/locales/zh-CN.ts` / `en-US.ts`                      | 系统管理、角色管理、权限矩阵、账号绑定文案                           |
+| `tests/helpers/auth.ts`                                  | 角色夹具：按角色菜单/权限构造，兼容新角色                            |
+| `README.md`                                              | 角色管理、账号绑定、动态授权边界                                     |
+| `docs/rbac/rbac-resource-permissions-plan-2026-12-05.md` | 回填「角色管理后置」的进度说明                                       |
 
 ## 六、分阶段实施
 
