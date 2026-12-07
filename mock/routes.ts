@@ -453,7 +453,11 @@ async function handleRoles(
       const permissions = parseRolePermissions(body.permissions ?? [], menus)
       if (await findRoleByCode(code)) throw new HttpError(409, `角色编码已存在：${code}`)
       const role = await createRole({ code, name, menus, permissions })
-      send(res, 201, { code: 0, message: 'ok', data: toRoleView(role) })
+      send(res, 201, {
+        code: 0,
+        message: 'ok',
+        data: toRoleView(role, await listAccounts()),
+      })
       return
     }
     throw new HttpError(405, `不支持的方法：${method}`)
@@ -484,7 +488,11 @@ async function handleRoles(
     if (inconsistent.length)
       throw new HttpError(400, `权限码与菜单不一致：${inconsistent.join(', ')}`)
     const updated = await updateRoleRow(id, { name, menus, permissions })
-    send(res, 200, { code: 0, message: 'ok', data: toRoleView(updated) })
+    send(res, 200, {
+      code: 0,
+      message: 'ok',
+      data: toRoleView(updated, await listAccounts()),
+    })
     return
   }
 
@@ -495,14 +503,14 @@ async function handleRoles(
     if (role.system) throw new HttpError(409, '系统角色不可删除')
     const params = new URL(req.url ?? '/', 'http://localhost').searchParams
     const transferTo = params.get('transferTo')?.trim() ?? ''
-    const members = listAccounts().filter((account) => account.roleCode === role.code)
+    const members = (await listAccounts()).filter((account) => account.roleCode === role.code)
     if (members.length > 0) {
       if (!transferTo) throw new HttpError(409, `角色仍有 ${members.length} 个账号，删除前请先迁移`)
       if (transferTo === role.code) throw new HttpError(400, '迁移目标不能是被删除角色')
       if (!(await findRoleByCode(transferTo))) {
         throw new HttpError(400, `迁移目标角色不存在：${transferTo}`)
       }
-      transferAccounts(role.code, transferTo)
+      await transferAccounts(role.code, transferTo)
     }
     await removeRole(id)
     send(res, 200, { code: 0, message: 'ok' })
@@ -525,11 +533,11 @@ async function handleAccounts(
   if (sub == null) {
     if (method !== 'GET') throw new HttpError(405, `不支持的方法：${method}`)
     requireMenuAccess(actor, SYSTEM_MENU)
-    const roles = await listRoles()
+    const [roles, accounts] = await Promise.all([listRoles(), listAccounts()])
     send(res, 200, {
       code: 0,
       message: 'ok',
-      data: listAccounts().map((account) => accountView(account, roles)),
+      data: accounts.map((account) => accountView(account, roles)),
     })
     return
   }
@@ -537,7 +545,7 @@ async function handleAccounts(
   if (segments.length === 4 && /^\d+$/.test(sub) && segments[3] === 'role') {
     if (method !== 'PUT') throw new HttpError(405, `不支持的方法：${method}`)
     requireSystemPermission(actor, 'edit')
-    const account = accountById(Number(sub))
+    const account = await accountById(Number(sub))
     if (!account) throw new HttpError(404, `账号不存在：${sub}`)
     if (accountLocked(account)) throw new HttpError(400, '管理员账号不可改绑角色')
     const body = asPayload(await readBody(req))
@@ -546,7 +554,7 @@ async function handleAccounts(
     if (!(await findRoleByCode(roleCode))) {
       throw new HttpError(400, `目标角色不存在：${roleCode}`)
     }
-    bindAccountRole(account.id, roleCode)
+    await bindAccountRole(account.id, roleCode)
     const roles = await listRoles()
     send(res, 200, { code: 0, message: 'ok', data: accountView(account, roles) })
     return

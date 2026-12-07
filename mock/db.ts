@@ -34,16 +34,28 @@ function maxId<T extends { id: number }>(rows: T[]): number {
 /** 表不存在则该记录编号：单用户开发用位掩码即可区分「未找到」与「无写入」 */
 export class NotFoundError extends Error {}
 
+/** 表级选项：种子版本变化时对已落盘数据执行一次迁移 */
+export interface TableOptions<T> {
+  /** 当前种子结构版本；与文件 `_meta.seedVersion` 不一致时触发 migrate */
+  seedVersion?: number
+  /** 迁移函数：返回迁移后的新行数组，不修改入参；未提供时仅更新版本号 */
+  migrate?: (rows: T[]) => T[]
+}
+
 export class JsonDb<T extends { id: number }> {
   private cache: T[] | null = null
   /** 写串行化队列：所有写操作按调用顺序落盘，避免交错写坏文件 */
   private queue: Promise<void> = Promise.resolve()
   private readonly filePath: string
   private readonly seed: () => T[]
+  private readonly seedVersion?: number
+  private readonly migrate?: (rows: T[]) => T[]
 
-  constructor(filePath: string, seed: () => T[]) {
+  constructor(filePath: string, seed: () => T[], options: TableOptions<T> = {}) {
     this.filePath = filePath
     this.seed = seed
+    this.seedVersion = options.seedVersion
+    this.migrate = options.migrate
   }
 
   /** 确保磁盘表存在并读入缓存（首次调用可能触发种子落盘） */
@@ -58,7 +70,14 @@ export class JsonDb<T extends { id: number }> {
       const raw = readFileSync(this.filePath, 'utf8')
       const store = JSON.parse(raw) as StoreFile<T>
       if (!Array.isArray(store.rows)) throw new Error(`mock 表格式异常：${this.filePath}`)
-      this.cache = store.rows
+      if (this.seedVersion !== undefined && store._meta?.seedVersion !== this.seedVersion) {
+        // 种子结构升级：迁移已有数据并回写版本，避免旧文件永远停留在旧形状
+        const migrated = this.migrate ? this.migrate(store.rows) : store.rows
+        this.cache = migrated
+        await this.enqueueWrite(migrated)
+      } else {
+        this.cache = store.rows
+      }
     }
     return this.cache ?? []
   }
@@ -69,7 +88,13 @@ export class JsonDb<T extends { id: number }> {
       await sleep()
       mkdirSync(dirname(this.filePath), { recursive: true })
       this.cache = rows
-      const store: StoreFile<T> = { rows, _meta: { nextId: maxId(rows) + 1 } }
+      const store: StoreFile<T> = {
+        rows,
+        _meta: {
+          nextId: maxId(rows) + 1,
+          ...(this.seedVersion !== undefined ? { seedVersion: this.seedVersion } : {}),
+        },
+      }
       writeFileSync(this.filePath, JSON.stringify(store, null, 2), 'utf8')
     })
     return this.queue
@@ -128,6 +153,7 @@ export function openTable<T extends { id: number }>(
   dataDir: string,
   name: string,
   seed: () => T[],
+  options?: TableOptions<T>,
 ): JsonDb<T> {
-  return new JsonDb<T>(join(dataDir, `${name}.json`), seed)
+  return new JsonDb<T>(join(dataDir, `${name}.json`), seed, options)
 }

@@ -92,6 +92,7 @@
 // useRoute / useRouter / computed / storeToRefs / h 由 unplugin-auto-import 自动导入
 import { RouterView, useRoute, useRouter } from 'vue-router'
 
+import { useAuthSync } from '@/composables/useAuthSync'
 import { useSpotlight } from '@/composables/spotlight'
 import { useDarkMode, type DarkMode } from '@/composables/theme'
 import { useAppStore, type AppLocale } from '@/stores/app'
@@ -131,6 +132,9 @@ const collapsed = ref(false)
 const { menuItems, iconFor } = useAppMenu()
 
 const auth = useAuthStore()
+
+/** 跨标签页 / 聚焦时同步权限（角色被其他会话修改后收敛菜单与按钮） */
+useAuthSync()
 
 /** 角色权限变化后：当前路由若已失去菜单权限，立即跳 403 */
 watch(

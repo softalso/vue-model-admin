@@ -4,6 +4,9 @@
  * - 账号角色绑定；
  * - 角色修改后 /auth/me 与业务接口立即按新权限解析（无需重新登录）。
  */
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import type { HttpClient } from '@/api/core/http'
@@ -462,6 +465,12 @@ describe('账号绑定与动态解析', () => {
     expect(editor.user.role).toBe(code)
     expect(editor.user.menus).toEqual(['model.users'])
     expect(editor.user.permissions).toEqual(['model.users:view'])
+
+    // 绑定必须落盘，mock 重启后不会回退种子角色
+    const stored = JSON.parse(readFileSync(join(mock.dataDir, 'accounts.json'), 'utf8')) as {
+      rows: { id: number; roleCode: string }[]
+    }
+    expect(stored.rows.find((account) => account.id === 2)?.roleCode).toBe(code)
 
     // admin 修改角色，editor 既有 access token 的下一次请求立即看到新权限
     await client.request({

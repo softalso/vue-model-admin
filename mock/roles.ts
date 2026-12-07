@@ -65,6 +65,13 @@ export interface RoleView extends RoleRow {
 /** 角色编码格式 */
 export const ROLE_CODE_PATTERN = /^[a-z][a-z0-9_-]{1,31}$/
 
+/**
+ * 种子结构版本：能力声明或种子形状变化时递增。
+ * 已落盘的 roles.json / accounts.json 版本不一致时会在首次读取时执行迁移。
+ */
+const ROLE_SEED_VERSION = 2
+const ACCOUNT_SEED_VERSION = 1
+
 /** 角色种子：系统角色 admin / viewer + 示例角色 editor / auditor */
 function roleSeed(): RoleRow[] {
   return [
@@ -103,11 +110,63 @@ function roleSeed(): RoleRow[] {
   ]
 }
 
+/** 行 id 最大值（迁移追加种子行时分配新 id） */
+function maxRowId(rows: readonly { id: number }[]): number {
+  return rows.length ? Math.max(...rows.map((row) => row.id)) : 0
+}
+
+/**
+ * 角色种子迁移：
+ * - 丢弃非法 / 重复编码，清洗已下线菜单与动作；
+ * - 强制 admin / viewer 为系统角色，admin 的菜单与权限始终留空（解析时恒取全量）；
+ * - 缺失的系统角色补种，避免历史文件缺少基线导致无人可用。
+ */
+export function migrateRoles(rows: RoleRow[]): RoleRow[] {
+  const migrated: RoleRow[] = []
+  const seenCodes = new Set<string>()
+
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object') continue
+    const code = typeof raw.code === 'string' ? raw.code : ''
+    if (!ROLE_CODE_PATTERN.test(code) || seenCodes.has(code)) continue
+    seenCodes.add(code)
+
+    const isSystem = code === 'admin' || code === 'viewer'
+    const rawMenus = Array.isArray(raw.menus) ? raw.menus : []
+    const rawPermissions = Array.isArray(raw.permissions) ? raw.permissions : []
+    const menus = code === 'admin' ? [] : rawMenus.filter((menu) => isKnownMenu(menu))
+    const permissions =
+      code === 'admin' ? [] : rawPermissions.filter((item) => isValidScopedPermission(item, menus))
+
+    migrated.push({
+      id: Number.isInteger(raw.id) ? raw.id : maxRowId(migrated) + 1,
+      code,
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : code,
+      system: isSystem ? true : raw.system === true,
+      menus,
+      permissions,
+    })
+  }
+
+  for (const seed of roleSeed().filter((role) => role.code === 'admin' || role.code === 'viewer')) {
+    if (seenCodes.has(seed.code)) continue
+    migrated.push({ ...seed, id: maxRowId(migrated) + 1 })
+    seenCodes.add(seed.code)
+  }
+
+  return migrated
+}
+
 /** 角色表实例：首次访问才建表（读取 MOCK_DATA_DIR） */
 let rolesTable: JsonDb<RoleRow> | null = null
 
 function rolesDb(): JsonDb<RoleRow> {
-  if (!rolesTable) rolesTable = openTable<RoleRow>(DATA_DIR, 'roles', roleSeed)
+  if (!rolesTable) {
+    rolesTable = openTable<RoleRow>(DATA_DIR, 'roles', roleSeed, {
+      seedVersion: ROLE_SEED_VERSION,
+      migrate: migrateRoles,
+    })
+  }
   return rolesTable
 }
 
@@ -166,7 +225,7 @@ export async function removeRole(id: number): Promise<void> {
 }
 
 /* -------------------------------------------------------------------------- */
-/* 账号数据（进程内存；演示账号固定，角色绑定可调整）                             */
+/* 账号数据（落盘 accounts.json；演示账号固定，角色绑定可调整）                    */
 /* -------------------------------------------------------------------------- */
 
 export interface MockAccount {
@@ -178,23 +237,78 @@ export interface MockAccount {
   roleCode: string
 }
 
-const accounts: MockAccount[] = [
-  { id: 1, username: 'admin', password: 'admin123', name: '管理员', roleCode: 'admin' },
-  { id: 2, username: 'editor', password: 'editor123', name: '运营编辑', roleCode: 'editor' },
-  { id: 3, username: 'viewer', password: 'viewer123', name: '只读用户', roleCode: 'viewer' },
-]
+/** 演示账号种子：首次建表或迁移补齐时使用 */
+function accountSeed(): MockAccount[] {
+  return [
+    { id: 1, username: 'admin', password: 'admin123', name: '管理员', roleCode: 'admin' },
+    { id: 2, username: 'editor', password: 'editor123', name: '运营编辑', roleCode: 'editor' },
+    { id: 3, username: 'viewer', password: 'viewer123', name: '只读用户', roleCode: 'viewer' },
+  ]
+}
+
+/**
+ * 账号种子迁移：
+ * - 丢弃非法 / 重复账号；
+ * - admin 账号强制绑定 admin 角色（唯一超级管理员不能因历史数据自锁）；
+ * - 缺失的演示账号补种，保留已有账号的角色绑定。
+ */
+export function migrateAccounts(rows: MockAccount[]): MockAccount[] {
+  const migrated: MockAccount[] = []
+  const seenUsernames = new Set<string>()
+
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object') continue
+    if (!Number.isInteger(raw.id) || typeof raw.username !== 'string') continue
+    if (seenUsernames.has(raw.username)) continue
+    seenUsernames.add(raw.username)
+    migrated.push({
+      id: raw.id,
+      username: raw.username,
+      password: typeof raw.password === 'string' ? raw.password : '',
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name : raw.username,
+      roleCode:
+        raw.username === 'admin'
+          ? 'admin'
+          : typeof raw.roleCode === 'string' && raw.roleCode
+            ? raw.roleCode
+            : 'viewer',
+    })
+  }
+
+  let nextId = maxRowId(migrated) + 1
+  for (const seed of accountSeed()) {
+    if (seenUsernames.has(seed.username)) continue
+    migrated.push({ ...seed, id: nextId++ })
+    seenUsernames.add(seed.username)
+  }
+
+  return migrated
+}
+
+/** 账号表实例：首次访问才建表（读取 MOCK_DATA_DIR） */
+let accountsTable: JsonDb<MockAccount> | null = null
+
+function accountsDb(): JsonDb<MockAccount> {
+  if (!accountsTable) {
+    accountsTable = openTable<MockAccount>(DATA_DIR, 'accounts', accountSeed, {
+      seedVersion: ACCOUNT_SEED_VERSION,
+      migrate: migrateAccounts,
+    })
+  }
+  return accountsTable
+}
 
 /** 全部账号（原子操作在 roles.ts 内完成，routes 只读快照） */
-export function listAccounts(): MockAccount[] {
-  return accounts
+export async function listAccounts(): Promise<MockAccount[]> {
+  return accountsDb().list()
 }
 
-export function accountById(id: number): MockAccount | undefined {
-  return accounts.find((account) => account.id === id)
+export async function accountById(id: number): Promise<MockAccount | undefined> {
+  return (await accountsDb().list()).find((account) => account.id === id)
 }
 
-export function accountByUsername(username: string): MockAccount | undefined {
-  return accounts.find((account) => account.username === username)
+export async function accountByUsername(username: string): Promise<MockAccount | undefined> {
+  return (await accountsDb().list()).find((account) => account.username === username)
 }
 
 /** 管理员账号固定绑定 admin 角色，避免唯一超级管理员被降权 */
@@ -203,26 +317,27 @@ export function accountLocked(account: MockAccount): boolean {
 }
 
 /** 修改账号角色绑定；返回更新后的账号，账号不存在返回 undefined */
-export function bindAccountRole(id: number, roleCode: string): MockAccount | undefined {
-  const account = accountById(id)
+export async function bindAccountRole(
+  id: number,
+  roleCode: string,
+): Promise<MockAccount | undefined> {
+  const account = await accountById(id)
   if (!account) return undefined
-  account.roleCode = roleCode
-  return account
+  return accountsDb().update(id, { roleCode })
 }
 
 /** 把某角色下的所有账号迁移到目标角色，返回迁移数量 */
-export function transferAccounts(fromCode: string, toCode: string): number {
-  let moved = 0
-  for (const account of accounts) {
-    if (account.roleCode !== fromCode) continue
-    account.roleCode = toCode
-    moved += 1
+export async function transferAccounts(fromCode: string, toCode: string): Promise<number> {
+  const accounts = await accountsDb().list()
+  const matched = accounts.filter((account) => account.roleCode === fromCode)
+  for (const account of matched) {
+    await accountsDb().update(account.id, { roleCode: toCode })
   }
-  return moved
+  return matched.length
 }
 
-/** 角色成员数 */
-export function memberCount(roleCode: string): number {
+/** 角色成员数（纯计算，调用方先取账号快照以避免重复读表） */
+export function memberCount(roleCode: string, accounts: readonly MockAccount[]): number {
   return accounts.filter((account) => account.roleCode === roleCode).length
 }
 
@@ -260,19 +375,15 @@ export async function resolveUser(account: MockAccount): Promise<ResolvedUser> {
 
 /** 角色列表视图：解析后的有效菜单/权限 + 成员数 */
 export async function listRoleViews(): Promise<RoleView[]> {
-  const roles = await listRoles()
-  return roles.map((role) => ({
-    ...role,
-    ...effectiveRole(role),
-    memberCount: memberCount(role.code),
-  }))
+  const [roles, accounts] = await Promise.all([listRoles(), listAccounts()])
+  return roles.map((role) => toRoleView(role, accounts))
 }
 
-/** 单个角色视图 */
-export function toRoleView(role: RoleRow): RoleView {
+/** 单个角色视图（账号快照由调用方传入，保证同一响应内成员数一致） */
+export function toRoleView(role: RoleRow, accounts: readonly MockAccount[]): RoleView {
   return {
     ...role,
     ...effectiveRole(role),
-    memberCount: memberCount(role.code),
+    memberCount: memberCount(role.code, accounts),
   }
 }

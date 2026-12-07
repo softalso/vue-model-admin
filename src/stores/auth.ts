@@ -5,6 +5,12 @@ import { clearTokens, getAccessToken, getRefreshToken, saveTokens } from '../api
 import type { MenuKey } from '@/types/menu'
 import type { PermissionCode } from '@/types/permission'
 
+/** 401（token 失效 / 无权限续期）才视为会话过期；网络错误不能把用户登出 */
+function isUnauthorized(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null) return false
+  return (error as { status?: unknown }).status === 401
+}
+
 interface AuthState {
   user: AuthUser | null
   accessToken: string | null
@@ -97,16 +103,16 @@ export const useAuthStore = defineStore('auth', {
     },
 
     /**
-     * 重新拉取当前用户（角色保存 / 账号改绑后调用），让菜单与按钮实时收敛。
-     * 失败沿用既有 401 语义：清理本地会话。
+     * 重新拉取当前用户（角色保存 / 账号改绑 / 跨标签页同步后调用），让菜单与按钮实时收敛。
+     * 只有 401 才清理本地会话；网络 / 超时等瞬时故障保留登录态，等待下次同步重试。
      */
     async refreshUser(): Promise<AuthUser | null> {
       if (!this.accessToken) return null
       try {
         this.user = await fetchMe()
         return this.user
-      } catch {
-        this.clear()
+      } catch (error) {
+        if (isUnauthorized(error)) this.clear()
         return null
       }
     },

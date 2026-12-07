@@ -11,6 +11,7 @@ const api = vi.hoisted(() => ({
 vi.mock('@/api/auth', () => api)
 
 import type { AuthUser } from '@/api/auth'
+import { ApiError } from '@/api/core/errors'
 import { useAuthStore } from '@/stores/auth'
 import { ALL_MENU_KEYS } from '@/types/menu'
 import type { PermissionCode } from '@/types/permission'
@@ -97,19 +98,35 @@ describe('useAuthStore', () => {
     expect(store.hasPermission('view', 'model.users')).toBe(true)
   })
 
-  it('refreshUser 失败时清理本地会话', async () => {
+  it('refreshUser 遇到 401 时清理本地会话', async () => {
     localStorage.setItem('token', 'a1')
     localStorage.setItem('refresh-token', 'r1')
     const store = useAuthStore()
     store.user = admin
     store.accessToken = 'a1'
-    api.fetchMe.mockRejectedValue(new Error('401'))
+    api.fetchMe.mockRejectedValue(new ApiError({ kind: 'http', status: 401, message: '401' }))
 
     const user = await store.refreshUser()
 
     expect(user).toBeNull()
     expect(store.user).toBeNull()
     expect(localStorage.getItem('token')).toBeNull()
+  })
+
+  it('refreshUser 网络失败时保留会话，等待下次同步重试', async () => {
+    localStorage.setItem('token', 'a1')
+    localStorage.setItem('refresh-token', 'r1')
+    const store = useAuthStore()
+    store.user = admin
+    store.accessToken = 'a1'
+    api.fetchMe.mockRejectedValue(new ApiError({ kind: 'network', message: '网络异常' }))
+
+    const user = await store.refreshUser()
+
+    expect(user).toBeNull()
+    expect(store.user).toEqual(admin)
+    expect(store.isAuthenticated).toBe(true)
+    expect(localStorage.getItem('token')).toBe('a1')
   })
 
   it('无 token 时 refreshUser 直接返回 null 且不请求 me', async () => {

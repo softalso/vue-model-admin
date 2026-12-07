@@ -171,7 +171,7 @@ export interface SearchOption {
 /** JSON 文件即「一张表」：rows 为全部记录，_meta.nextId 为自增游标 */
 export interface StoreFile<T> {
   rows: T[]
-  _meta: { nextId: number }
+  _meta: { nextId: number; seedVersion?: number }
 }
 
 /** 统一响应壳：code=0 成功，非 0 携带 message（列表另含 rows/total） */

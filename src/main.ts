@@ -7,6 +7,7 @@ import 'antdv-next/dist/reset.css'
 
 import App from './App.vue'
 import { setSessionExpiredHandler } from './api/authRefresh'
+import { setPermissionRefreshHandler } from './api/permissionRefresh'
 import { i18n } from './locales'
 import router from './router'
 import { installAuthGuard } from './router/guard'
@@ -24,6 +25,7 @@ setSessionExpiredHandler(() => {
   if (current.name === 'login') return
   void router.replace({ name: 'login', query: { redirect: current.fullPath } })
 })
+setPermissionRefreshHandler(() => useAuthStore(pinia).refreshUser())
 app.use(i18n)
 app.use(router)
 app.mount('#app')

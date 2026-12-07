@@ -11,6 +11,7 @@
 import { apiConfig } from './config'
 import { refreshAccessToken, notifySessionExpired } from './authRefresh'
 import { createHttp } from './core/http'
+import { refreshPermissions } from './permissionRefresh'
 import type { PageResult } from './core/types'
 
 export type { PageResult } from './core/types'
@@ -18,6 +19,9 @@ export type { PageResult } from './core/types'
 const client = createHttp(apiConfig, {
   refresh: refreshAccessToken,
   onSessionExpired: notifySessionExpired,
+  onForbidden: async () => {
+    await refreshPermissions({ force: true })
+  },
 })
 
 /** 共享基座（createTableApi 等 helper 复用，避免为每个模块新建实例） */

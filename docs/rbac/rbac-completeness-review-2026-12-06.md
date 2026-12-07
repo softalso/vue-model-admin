@@ -216,3 +216,11 @@ RBAC 当前有两层独立语义，不能混用：
 - R3 跨会话刷新、账号持久化、RBAC 审计、角色编辑版本号等仍按本文第三节后置；
 - 角色名称的 emoji 边界按 JS 字符串长度处理，未引入字素簇（grapheme）计数；
 - `roles.json` 历史数据中的 `system.roles:view` 会在读取时被过滤，下次保存自动清理。
+
+### 6.5 后续闭环（2026-12-07）
+
+- R3 已实现：聚焦 / 可见性节流刷新、BroadcastChannel 跨标签页广播、403 静默同步；见 `docs/rbac/rbac-session-consistency-plan-2026-12-07.md`。
+- 账号 `roleCode` 已落盘 `accounts.json`，mock 重启保留绑定。
+- `refreshUser` 改为仅 401 清理会话，网络错误保留登录态。
+- `roles.json` / `accounts.json` 增加种子版本与迁移，恢复种子可用 `pnpm mock:reset-rbac`。
+- 仍未做：角色编辑版本号 / 并发 409（N5）、RBAC 审计日志（N6）、行级/字段级权限与菜单 CRUD 等既定后置项。

@@ -196,7 +196,7 @@ export const messages = {
       actionUnsupported: '该菜单不支持此动作',
       menuRequired: '请先勾选该菜单',
       memberTitle: '角色成员',
-      memberHint: '账号重新登录或刷新后按新角色解析权限',
+      memberHint: '角色或绑定变更后，账号所在标签页聚焦或刷新时自动按新角色解析权限',
       account: '账号',
       accountName: '姓名',
       memberRole: '所属角色',

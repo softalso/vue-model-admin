@@ -128,7 +128,7 @@ export async function verifyAccessToken(req: IncomingMessage): Promise<MockAuthU
     accessTokens.delete(token)
     return null
   }
-  const account = accountById(session.userId)
+  const account = await accountById(session.userId)
   return account ? resolveUser(account) : null
 }
 
@@ -166,7 +166,7 @@ async function handleLogin(req: IncomingMessage, res: ServerResponse): Promise<v
     return
   }
 
-  const account = accountByUsername(username)
+  const account = await accountByUsername(username)
 
   if (!account || account.password !== password) {
     send(res, 401, { code: 401, message: '用户名或密码错误' })
@@ -193,7 +193,7 @@ async function handleRefresh(req: IncomingMessage, res: ServerResponse): Promise
     return
   }
 
-  const account = accountById(session.userId)
+  const account = await accountById(session.userId)
   if (!account) {
     refreshTokens.delete(refreshToken)
     sendUnauthorized(res)

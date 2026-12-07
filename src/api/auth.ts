@@ -56,5 +56,7 @@ export function fetchMe(): Promise<AuthUser> {
     url: '/auth/me',
     expected: 'data',
     silent: true,
+    // 这是权限同步本身，不能再触发一次同步导致递归
+    skipPermissionRefresh: true,
   })
 }

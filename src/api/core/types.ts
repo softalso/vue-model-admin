@@ -183,6 +183,8 @@ export interface RequestOptions {
   silent?: boolean
   /** 跳过 401 自动续期（登录/刷新等认证入口使用，避免递归刷新） */
   skipAuthRefresh?: boolean
+  /** 跳过 403 后的权限同步（/auth/me 等同步入口使用，避免递归） */
+  skipPermissionRefresh?: boolean
   /** 重试次数：true = 默认 2 次，false = 不重试，数字 = 指定次数 */
   retry?: boolean | number
   /** 返回完整 AxiosResponse（逃生口） */

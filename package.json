@@ -29,6 +29,7 @@
     "test:integration": "vitest run --project integration",
     "test:e2e": "playwright test",
     "test:hygiene": "node scripts/check-test-hygiene.mjs",
+    "mock:reset-rbac": "node scripts/reset-rbac-data.mjs",
     "test:coverage": "vitest run --coverage",
     "prepare": "husky"
   },

@@ -199,7 +199,8 @@ export const messages: MessageSchema = {
       actionUnsupported: 'This menu does not support the action',
       menuRequired: 'Select the menu first',
       memberTitle: 'Role Members',
-      memberHint: 'Changes take effect after the account refreshes or signs in again',
+      memberHint:
+        'Changes take effect automatically when the account tab regains focus or refreshes',
       account: 'Account',
       accountName: 'Name',
       memberRole: 'Role',

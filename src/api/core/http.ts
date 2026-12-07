@@ -29,6 +29,8 @@ export interface HttpClientHooks {
   refresh?: () => Promise<boolean>
   /** 续期失败或重放仍 401 时通知（清理会话、跳登录） */
   onSessionExpired?: () => void
+  /** 403 时通知（权限同步）；失败不覆盖原始 403 */
+  onForbidden?: () => void | Promise<void>
 }
 
 /** 幂等方法才默认重试（写请求需显式声明次数或幂等键） */
@@ -173,6 +175,15 @@ export function createHttp(baseConfig: ApiConfig, hooks: HttpClientHooks = {}): 
           )
         } catch (error) {
           const apiError = toApiError(error)
+
+          // 403 可能是角色被他人修改：静默同步一次权限，由页面 watcher 收敛菜单 / 页签
+          if (apiError.status === 403 && !options.skipPermissionRefresh && hooks.onForbidden) {
+            try {
+              await hooks.onForbidden()
+            } catch {
+              // 同步失败不覆盖原始 403；等下一次聚焦 / 广播再试
+            }
+          }
 
           // 首次 401 先静默续期；成功后用同一 config 重放，拦截器会读取新 token。
           if (apiError.status === 401 && !options.skipAuthRefresh && hooks.refresh) {

@@ -104,6 +104,7 @@ import { useI18n } from 'vue-i18n'
 
 import ProTable from '@/c/pro-table/ProTable.vue'
 import { useApp } from '@/composables/app'
+import { broadcastPermissionChange, onRbacChanged } from '@/composables/useAuthSync'
 import { useAuthStore } from '@/stores/auth'
 
 import AccountRoleDrawer from './AccountRoleDrawer.vue'
@@ -173,15 +174,30 @@ async function loadMeta(): Promise<void> {
  *    被自己收回菜单时不再发注定 403 的请求，避免中断后续逻辑与重复提示。
  */
 async function reloadAfterMutation(refreshSession: boolean): Promise<void> {
+  // 角色 / 绑定变更对其他标签页同样生效，先广播再本地收尾
+  broadcastPermissionChange()
   if (refreshSession) await auth.refreshUser()
   if (auth.hasMenu('system.roles')) {
     await loadRoles().catch(() => undefined)
   }
 }
 
+/** 其他标签页修改 RBAC 后重载列表与矩阵元数据（无权时不再发注定 403 的请求） */
+let stopRbacSync: (() => void) | null = null
+
 onMounted(() => {
   void loadRoles()
   void loadMeta()
+  stopRbacSync = onRbacChanged(() => {
+    if (!auth.hasMenu('system.roles')) return
+    void loadRoles().catch(() => undefined)
+    void loadMeta().catch(() => undefined)
+  })
+})
+
+onBeforeUnmount(() => {
+  stopRbacSync?.()
+  stopRbacSync = null
 })
 
 function openCreate(): void {

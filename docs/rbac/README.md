@@ -8,6 +8,7 @@
 | [rbac-resource-permissions-plan-2026-12-05.md](./rbac-resource-permissions-plan-2026-12-05.md) | 2026-12-05 | 资源级动作码 `model.<table>:<action>`，移除 `ModelDef.permissions`     |
 | [rbac-role-management-plan-2026-12-06.md](./rbac-role-management-plan-2026-12-06.md)           | 2026-12-06 | 角色数据化、权限矩阵、账号绑定、动态解析与前端热更新                   |
 | [rbac-completeness-review-2026-12-06.md](./rbac-completeness-review-2026-12-06.md)             | 2026-12-06 | 完整度复盘与后续待办：`view` 语义修正、矩阵批量、覆盖率、可访问性等    |
+| [rbac-session-consistency-plan-2026-12-07.md](./rbac-session-consistency-plan-2026-12-07.md)   | 2026-12-07 | 跨标签页 / 聚焦权限刷新、账号绑定持久化、种子版本迁移                  |
 
 补充说明：
 
