@@ -20,7 +20,7 @@ const meta: RoleMeta = {
   menus: [
     { key: 'model.users', actions: ['add', 'edit', 'delete', 'view', 'batchDelete'] },
     { key: 'model.orders', actions: ['add', 'edit', 'view'] },
-    { key: 'system.roles', actions: ['view', 'add', 'edit', 'delete'] },
+    { key: 'system.roles', actions: ['add', 'edit', 'delete'] },
   ],
 }
 
@@ -47,11 +47,11 @@ describe('权限码拼装', () => {
   })
 
   it('取消菜单时同步移除该菜单的所有动作', () => {
-    const permissions = ['model.users:view', 'model.orders:view', 'system.roles:view']
+    const permissions = ['model.users:view', 'model.orders:view', 'system.roles:edit']
 
     expect(withoutMenuPermissions(permissions, 'model.orders')).toEqual([
       'model.users:view',
-      'system.roles:view',
+      'system.roles:edit',
     ])
     expect(hasPermissionCode(permissions, 'model.orders', 'view')).toBe(true)
     expect(hasPermissionCode(permissions, 'model.orders', 'edit')).toBe(false)

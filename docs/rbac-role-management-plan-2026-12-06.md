@@ -67,7 +67,7 @@ interface Role {
 - 普通角色（含示例角色）：
   - 可编辑、可删除；`code` 创建后仍不可改，避免账号绑定与权限判定漂移；
   - 被账号引用时删除必须提供 `transferTo` 迁移目标，否则 409；
-  - 可以把 `system.roles:view/edit` 授予自定义角色（例如「权限管理员」），admin 始终保留。
+  - 可以把 `system.roles:add/edit/delete` 授予自定义角色（例如「权限管理员」），admin 始终保留；页面与列表读取由菜单键控制。
 - 权限矩阵按「菜单行 × 支持动作列」编辑；保存时前端提交 `menus` + `permissions`，服务端做一致性校验：
   - `permissions` 的菜单前缀必须在 `menus` 内；
   - 动作必须在服务端能力声明（`TABLE_ACTIONS` / `SYSTEM_ACTIONS`）内；
@@ -97,17 +97,17 @@ interface MockAccount {
 
 | 接口                         | 权限                  | 说明                                                    |
 | ---------------------------- | --------------------- | ------------------------------------------------------- |
-| `GET /api/roles/meta`        | `system.roles:view`   | 返回菜单键 + 每菜单支持的动作（权限矩阵元数据）         |
-| `GET /api/roles`             | `system.roles:view`   | 角色列表                                                |
+| `GET /api/roles/meta`        | `system.roles` 菜单键 | 返回菜单键 + 每菜单支持的动作（权限矩阵元数据）         |
+| `GET /api/roles`             | `system.roles` 菜单键 | 角色列表                                                |
 | `POST /api/roles`            | `system.roles:add`    | 新建角色                                                |
 | `PUT /api/roles/:id`         | `system.roles:edit`   | 编辑角色（含权限矩阵）                                  |
 | `DELETE /api/roles/:id`      | `system.roles:delete` | 删除角色；有成员且无 `transferTo` → 409，系统角色 → 409 |
-| `GET /api/accounts`          | `system.roles:view`   | 账号列表（含 roleCode）                                 |
+| `GET /api/accounts`          | `system.roles` 菜单键 | 账号列表（含 roleCode）                                 |
 | `PUT /api/accounts/:id/role` | `system.roles:edit`   | 账号角色绑定                                            |
 | `POST /api/auth/login`       | 公开                  | 登录后按角色解析权限                                    |
 | `GET /api/auth/me`           | 登录                  | 每次返回最新角色解析结果                                |
 
-- `system.roles` 纳入能力声明：`SYSTEM_ACTIONS = ['view','add','edit','delete']`。
+- `system.roles` 纳入能力声明：`SYSTEM_ACTIONS = ['add','edit','delete']`。`view` 只表示「查看详情」按钮；角色页暂无详情，页面与列表读取由菜单键控制（修正见 `rbac-completeness-review-2026-12-06.md`）。
 - 授权顺序保持：认证 401 → 菜单/动作 403 → 业务语义（400/404/409）。
 - 删除迁移：`DELETE /api/roles/:id?transferTo=<code>`；目标角色必须存在且不是被删角色，服务端先把成员批量改绑再删除。
 - 账号绑定：`admin` 账号不可改绑；其余账号可切换角色，目标角色不存在 → 400。
@@ -126,10 +126,10 @@ interface MockAccount {
 
 - 位置：`src/modules/system/roles/`（页面 + 模块私有 api / types / 组件）。
 - 列表：编码、名称、菜单数、动作数、成员数、系统/示例标记、操作（编辑 / 复制 / 删除）。
-- 新建：空白角色或「复制现有角色」预填；code 按名称自动建议，可手填并做格式校验。
+- 新建：空白角色或「复制现有角色」预填；code 按名称自动建议，可手填并做格式校验；复制时重新生成编码。
 - 编辑弹窗：
-  - 基本信息：name；code 创建后只读。
-  - 权限矩阵：菜单行 × 动作列复选框，动作列来自 `GET /api/roles/meta`；勾选动作自动带出菜单。
+  - 基本信息：name（上限 50 字符）；code 创建后只读。
+  - 权限矩阵：菜单行 × 动作列复选框，动作列来自 `GET /api/roles/meta`；勾选动作自动带出菜单；支持菜单全选 / 反选、动作列批量勾选与清空全部。
   - 系统 `admin`：整表单只读；系统 `viewer`：可编辑 name 与权限矩阵。
 - 删除：系统角色禁用删除；普通角色有成员时，删除弹窗必须选择迁移目标角色，确认后调用 `?transferTo=`。
 - 账号绑定：角色页内「成员」抽屉，列出账号并可切换角色（`system.roles:edit`）；admin 账号标注不可改绑。

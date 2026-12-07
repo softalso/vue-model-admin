@@ -336,8 +336,16 @@ async function run(res: ServerResponse, task: () => Promise<void>): Promise<void
 /* 角色 / 账号接口                                                              */
 /* -------------------------------------------------------------------------- */
 
-/** 系统菜单键：角色管理自身所需的权限码前缀 */
+/** 系统菜单键：角色管理自身的页面 / 列表读取入口 */
 const SYSTEM_MENU = 'system.roles'
+
+/** 角色名称上限（与前端表单保持一致，按 JS 字符串长度计） */
+const ROLE_NAME_MAX_LENGTH = 50
+
+/** 页面 / 列表读取授权：只要求菜单键（`view` 是详情动作，不参与页面访问） */
+function requireMenuAccess(actor: MockAuthUser | null, menuKey: string): void {
+  if (actor && !hasMenu(actor, menuKey)) throw new HttpError(403, PERMISSION_DENIED)
+}
 
 /** 角色/账号接口授权：actor 为空（MOCK_AUTH=0）时跳过 */
 function requireSystemPermission(actor: MockAuthUser | null, action: string): void {
@@ -370,6 +378,9 @@ function parseRoleCode(value: unknown): string {
 function parseRoleName(value: unknown): string {
   const name = typeof value === 'string' ? value.trim() : ''
   if (!name) throw new HttpError(400, '角色名称不能为空')
+  if (name.length > ROLE_NAME_MAX_LENGTH) {
+    throw new HttpError(400, `角色名称不能超过 ${ROLE_NAME_MAX_LENGTH} 个字符`)
+  }
   return name
 }
 
@@ -421,14 +432,15 @@ async function handleRoles(
 
   if (sub === 'meta') {
     if (method !== 'GET') throw new HttpError(405, `不支持的方法：${method}`)
-    requireSystemPermission(actor, 'view')
+    // 页面 / 列表读取只校验菜单键；view 不是页面访问权限
+    requireMenuAccess(actor, SYSTEM_MENU)
     send(res, 200, { code: 0, message: 'ok', data: roleMetaPayload() })
     return
   }
 
   if (sub == null) {
     if (method === 'GET') {
-      requireSystemPermission(actor, 'view')
+      requireMenuAccess(actor, SYSTEM_MENU)
       send(res, 200, { code: 0, message: 'ok', data: await listRoleViews() })
       return
     }
@@ -512,7 +524,7 @@ async function handleAccounts(
 
   if (sub == null) {
     if (method !== 'GET') throw new HttpError(405, `不支持的方法：${method}`)
-    requireSystemPermission(actor, 'view')
+    requireMenuAccess(actor, SYSTEM_MENU)
     const roles = await listRoles()
     send(res, 200, {
       code: 0,
@@ -981,7 +993,7 @@ const PERMISSION_DENIED = '无权限执行该操作'
 
 /** 页面/列表读取：要求 `model.<table>` 菜单键 */
 function requireMenu(actor: MockAuthUser, key: TableKey): void {
-  if (!hasMenu(actor, `model.${key}`)) throw new HttpError(403, PERMISSION_DENIED)
+  requireMenuAccess(actor, `model.${key}`)
 }
 
 /** 写操作：要求对应资源级动作码（`model.<table>:<action>`） */

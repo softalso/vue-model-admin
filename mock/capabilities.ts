@@ -18,8 +18,12 @@ export const TABLE_ACTIONS: Record<string, readonly string[]> = {
   'model.logs': [],
 }
 
-/** 系统菜单支持的动作（角色管理页自身的增删改查） */
-export const SYSTEM_ACTIONS = ['view', 'add', 'edit', 'delete'] as const
+/**
+ * 系统菜单支持的动作（角色管理页自身的增删改）。
+ * 页面 / 列表读取由 `system.roles` 菜单键控制；`view` 只表示「查看详情」，
+ * 角色页暂无详情弹窗，因此不声明 view（详见 rbac-completeness-review-2026-12-06.md）。
+ */
+export const SYSTEM_ACTIONS = ['add', 'edit', 'delete'] as const
 
 /** 全部菜单 → 支持动作（含系统菜单），权限矩阵元数据来源 */
 export const MENU_ACTIONS: Record<string, readonly string[]> = {

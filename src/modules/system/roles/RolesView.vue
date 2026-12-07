@@ -169,12 +169,12 @@ async function loadMeta(): Promise<void> {
 /**
  * 角色变更后的统一收尾：
  * 1. 当前账号受影响时先刷新会话——菜单 / 按钮 / 页签清理与越权跳转都由 auth.user 变化驱动；
- * 2. 刷新后若仍有 system.roles:view 才拉列表；被自己收回权限时不再发注定 403 的请求，
- *    避免列表请求失败中断后续逻辑（也避免重复弹无权限提示）。
+ * 2. 列表读取由菜单键决定（菜单负责页面 / 列表，view 只是详情动作）；
+ *    被自己收回菜单时不再发注定 403 的请求，避免中断后续逻辑与重复提示。
  */
 async function reloadAfterMutation(refreshSession: boolean): Promise<void> {
   if (refreshSession) await auth.refreshUser()
-  if (auth.hasPermission('view', 'system.roles')) {
+  if (auth.hasMenu('system.roles')) {
     await loadRoles().catch(() => undefined)
   }
 }

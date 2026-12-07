@@ -71,13 +71,15 @@
 >
 > 模型定义（`ModelDef`）只描述字段与布局，**不声明 `permissions`**；按钮显隐完全由后端下发的资源级动作码决定，前端不再做「模型能力 ∩ 用户权限」的二次收敛。
 
-**动作码**：原子动作 `view` / `add` / `edit` / `delete` / `batchDelete` / `import` / `export`；后端按「表 × 动作」下发资源级码 `model.<table>:<action>`，可表达「能编辑订单、不能编辑用户」。Mock 的服务端能力声明集中在 `mock/auth.ts` 的 `TABLE_ACTIONS`。
+**动作码**：原子动作 `view` / `add` / `edit` / `delete` / `batchDelete` / `import` / `export`；后端按「表 × 动作」下发资源级码 `model.<table>:<action>`，可表达「能编辑订单、不能编辑用户」。Mock 的服务端能力声明集中在 `mock/capabilities.ts` 的 `TABLE_ACTIONS` / `MENU_ACTIONS`。
+
+> `system.roles` 只声明 `add` / `edit` / `delete`：角色页暂无详情弹窗，页面与列表读取由 `system.roles` 菜单键控制，不使用 `view`。
 
 **演示账号与预期行为**
 
 | 账号               | 角色     | menus           | permissions                                                      | 预期表现                                               |
 | ------------------ | -------- | --------------- | ---------------------------------------------------------------- | ------------------------------------------------------ |
-| `admin/admin123`   | `admin`  | 全部 9 个菜单键 | 全部 32 个资源级动作码（各表能力声明 + `system.roles:*` 的并集） | 菜单全量、按钮按服务端能力全量、已声明写动作的接口 200 |
+| `admin/admin123`   | `admin`  | 全部 9 个菜单键 | 全部 31 个资源级动作码（各表能力声明 + `system.roles` 的增删改） | 菜单全量、按钮按服务端能力全量、已声明写动作的接口 200 |
 | `editor/editor123` | `editor` | 全部 8 个菜单键 | 4 个 `:view` + 订单 `add/edit/delete/batchDelete`                | 所有页可浏览；仅订单页可写；其它写接口 403             |
 | `viewer/viewer123` | `viewer` | 全部 8 个菜单键 | 4 个 `:view`（仅支持查看的表：users/orders/products/invoices）   | 可浏览所有模型页；仅「查看」按钮；所有写接口 403       |
 
@@ -95,10 +97,11 @@
 | `POST /api/files`             | 仅登录                      |
 
 - 无权限统一返回 HTTP 403 `{ code: 403, message: '无权限执行该操作' }`。
-- 角色管理接口（需要 `system.roles:*`）：`GET /api/roles/meta`、`GET/POST /api/roles`、`PUT/DELETE /api/roles/:id`、`GET /api/accounts`、`PUT /api/accounts/:id/role`；删除仍有成员的角色必须携带 `?transferTo=<roleCode>`。
+- 角色管理接口：`GET /api/roles/meta`、`GET /api/roles`、`GET /api/accounts` 只要求 `system.roles` 菜单键；`POST /api/roles` 需 `system.roles:add`，`PUT /api/roles/:id` / `PUT /api/accounts/:id/role` 需 `:edit`，`DELETE /api/roles/:id` 需 `:delete`。删除仍有成员的角色必须携带 `?transferTo=<roleCode>`。
 - 缺少菜单键的用户：侧栏隐藏对应入口；直接访问 `/models/<table>` 进入 `/forbidden`（403 页面）。
 - `MOCK_AUTH=0` 时认证与授权同时关闭，既有集成测试行为不变。
-- 角色以数据形式存储（`mock/data/roles.json`，首次访问种子落盘）：admin 可在「系统管理 → 角色管理」按「菜单 × 动作」自由组合创建 / 复制 / 编辑 / 删除，并绑定账号；系统角色只有 `admin` / `viewer`，不可删除（admin 只读且恒为全量，viewer 可调名称与矩阵），普通角色被成员引用时删除必须迁移。
+- 角色以数据形式存储（`mock/data/roles.json`，首次访问种子落盘）：admin 可在「系统管理 → 角色管理」按「菜单 × 动作」自由组合创建 / 复制 / 编辑 / 删除，并绑定账号；系统角色只有 `admin` / `viewer`，不可删除（admin 只读且恒为全量，viewer 可调名称与矩阵），普通角色被成员引用时删除必须迁移。角色名称上限 50 字符；复制角色会重新生成编码；矩阵支持全选 / 反选 / 按动作批量勾选。
+- 账号的 `roleCode` 绑定保存在 Mock 进程内存（重启后恢复种子账号），角色定义则落盘到 `roles.json`；这是演示边界，接入真实后端时应统一持久化。
 - 登录、`/auth/me` 与每次业务请求都按账号当前角色实时解析权限；角色保存后前端调用 `refreshUser()`，菜单 / 按钮 / 页签随之收敛，当前无权路由立即跳 `/forbidden`。
 - 默认不授予 `system.roles`：系统 viewer 与示例角色看不到角色管理入口，需由管理员在权限矩阵中授予。
 - 服务端能力声明未包含的动作（如 invoices 的 add、logs 的任何写动作）不会下发给任何角色，前端因此也不会渲染对应按钮。

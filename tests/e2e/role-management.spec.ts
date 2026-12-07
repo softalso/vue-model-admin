@@ -95,7 +95,7 @@ test.describe('角色管理', () => {
   })
 
   test('取消自己角色的角色管理权限后立即跳 403 并清理页签', async ({ page }) => {
-    // 前置：临时给 editor 角色授予 system.roles:view/edit，让 editor 能进角色管理页
+    // 前置：临时给 editor 角色授予 system.roles 菜单 + edit 动作（页面访问靠菜单键）
     const token = await adminToken(page)
     const roles = await fetchRoles(page, token)
     const editorRole = roles.find((role) => role.code === 'editor')
@@ -106,9 +106,7 @@ test.describe('角色管理', () => {
       headers: { Authorization: `Bearer ${token}` },
       data: {
         menus: [...new Set([...original.menus, 'system.roles'])],
-        permissions: [
-          ...new Set([...original.permissions, 'system.roles:view', 'system.roles:edit']),
-        ],
+        permissions: [...new Set([...original.permissions, 'system.roles:edit'])],
       },
     })
 

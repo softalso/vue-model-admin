@@ -4,6 +4,7 @@
  * 接口全部 mock，交互链路由契约用例覆盖。
  */
 import { mount } from '@vue/test-utils'
+import { Select } from 'antdv-next'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,7 +33,7 @@ const meta: RoleMeta = {
   menus: [
     { key: 'model.users', actions: ['view', 'add', 'edit', 'delete', 'batchDelete'] },
     { key: 'model.orders', actions: ['view', 'add', 'edit', 'delete', 'batchDelete'] },
-    { key: 'system.roles', actions: ['view', 'add', 'edit', 'delete'] },
+    { key: 'system.roles', actions: ['add', 'edit', 'delete'] },
   ],
 }
 
@@ -43,7 +44,7 @@ const roles: Role[] = [
     name: '管理员',
     system: true,
     menus: ['model.users', 'system.roles'],
-    permissions: ['model.users:view', 'system.roles:view'],
+    permissions: ['model.users:view', 'system.roles:edit'],
     memberCount: 1,
   },
   {
@@ -136,6 +137,65 @@ describe('角色列表', () => {
   })
 })
 
+describe('角色变更链路', () => {
+  it('新建角色提交后调用创建接口并刷新列表', async () => {
+    const { wrapper } = await mountView()
+    api.fetchRoles.mockClear()
+    api.createRole.mockResolvedValue({
+      ...roles[2],
+      id: 9,
+      code: 'new-role',
+      name: '新角色',
+    })
+
+    const createButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('新建角色'))!
+    await createButton.trigger('click')
+
+    wrapper.findComponent(RoleEditorModal).vm.$emit('submit', {
+      code: 'new-role',
+      name: '新角色',
+      menus: ['model.users'],
+      permissions: ['model.users:view'],
+    })
+
+    await vi.waitFor(() => expect(api.createRole).toHaveBeenCalledTimes(1))
+    expect(api.createRole).toHaveBeenCalledWith({
+      code: 'new-role',
+      name: '新角色',
+      menus: ['model.users'],
+      permissions: ['model.users:view'],
+    })
+    await vi.waitFor(() => expect(api.fetchRoles).toHaveBeenCalled())
+  })
+
+  it('删除有成员角色时按迁移目标调用接口', async () => {
+    const { wrapper } = await mountView()
+    api.fetchRoles.mockClear()
+    api.deleteRole.mockResolvedValue(undefined)
+
+    const auditorRow = wrapper
+      .findAll('tbody tr[data-row-key]')
+      .find((row) => row.text().includes('审计员'))!
+    const deleteButton = auditorRow
+      .findAll('button')
+      .find((button) => button.text().includes('删除'))!
+    await deleteButton.trigger('click')
+
+    const select = wrapper.findAllComponents(Select)[0]
+    // v-model:value 监听 update:value（Select 的 change 不会自动更新绑定值）
+    select.vm.$emit('update:value', 'viewer')
+    await wrapper.vm.$nextTick()
+
+    const okButton = wrapper.get('.ant-modal-footer .ant-btn-primary')
+    await okButton.trigger('click')
+
+    await vi.waitFor(() => expect(api.deleteRole).toHaveBeenCalledWith(3, 'viewer'))
+    await vi.waitFor(() => expect(api.fetchRoles).toHaveBeenCalled())
+  })
+})
+
 describe('角色保存后的会话刷新', () => {
   it('当前角色被收权时先 refreshUser，且不再请求注定 403 的角色列表', async () => {
     const { wrapper, pinia } = await mountView({ role: 'viewer' })
@@ -172,7 +232,7 @@ describe('角色保存后的会话刷新', () => {
 
     await vi.waitFor(() => expect(refreshSpy).toHaveBeenCalledTimes(1))
     expect(api.updateRole).toHaveBeenCalledTimes(1)
-    // 会话刷新后已无 system.roles:view，不应再发列表请求（旧实现会在这里 403 中断）
+    // 会话刷新后已无 system.roles 菜单，不应再发注定 403 的列表请求
     expect(api.fetchRoles).not.toHaveBeenCalled()
   })
 })

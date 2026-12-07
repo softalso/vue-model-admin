@@ -13,6 +13,8 @@
 import {
   ALL_MENU_KEYS,
   ALL_SCOPED_PERMISSIONS,
+  isKnownMenu,
+  isValidScopedPermission,
   MODEL_MENU_KEYS,
   scoped,
   TABLE_ACTIONS,
@@ -109,12 +111,17 @@ function rolesDb(): JsonDb<RoleRow> {
   return rolesTable
 }
 
-/** 角色解析后的有效权限：admin 恒为全量 */
+/**
+ * 角色解析后的有效权限：admin 恒为全量。
+ * 普通角色读取时过滤已下线菜单 / 动作，兼容能力声明变更前落库的历史数据。
+ */
 export function effectiveRole(role: RoleRow): { menus: string[]; permissions: string[] } {
   if (role.code === 'admin') {
     return { menus: [...ALL_MENU_KEYS], permissions: [...ALL_SCOPED_PERMISSIONS] }
   }
-  return { menus: [...role.menus], permissions: [...role.permissions] }
+  const menus = role.menus.filter((menu) => isKnownMenu(menu))
+  const permissions = role.permissions.filter((code) => isValidScopedPermission(code, menus))
+  return { menus, permissions }
 }
 
 /** 全部角色行 */

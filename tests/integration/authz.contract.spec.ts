@@ -66,7 +66,7 @@ describe('角色契约', () => {
     // admin 额外拥有系统角色管理菜单与动作
     expect(admin.user.menus).toHaveLength(9)
     // 动作码来自服务端能力声明，而不是 8 × 7 的无脑全集
-    expect(admin.user.permissions).toHaveLength(32)
+    expect(admin.user.permissions).toHaveLength(31)
     expect(admin.user.permissions).toEqual(
       expect.arrayContaining([
         'model.orders:edit',
@@ -74,12 +74,13 @@ describe('角色契约', () => {
         'model.invoices:export',
         'model.tasks:import',
         'model.users:batchDelete',
-        'system.roles:view',
         'system.roles:add',
         'system.roles:edit',
         'system.roles:delete',
       ]),
     )
+    // 页面 / 列表读取由菜单键控制，system.roles 不声明 view（角色页暂无详情）
+    expect(admin.user.permissions).not.toContain('system.roles:view')
     // invoices 只读、logs 无按钮：能力声明未包含的写动作不会下发
     expect(admin.user.permissions).not.toContain('model.invoices:add')
     expect(admin.user.permissions).not.toContain('model.logs:add')

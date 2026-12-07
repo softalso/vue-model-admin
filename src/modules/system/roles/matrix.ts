@@ -11,6 +11,9 @@ import type { RoleMeta } from './types'
 /** 角色编码格式：与服务端校验保持一致 */
 export const ROLE_CODE_PATTERN = /^[a-z][a-z0-9_-]{1,31}$/
 
+/** 角色名称上限：与服务端校验保持一致（按 JS 字符串长度计） */
+export const ROLE_NAME_MAX_LENGTH = 50
+
 /** 矩阵动作列的稳定顺序：先展示常用动作，再展示占位动作 */
 const ACTION_ORDER = ['view', 'add', 'edit', 'delete', 'batchDelete', 'import', 'export'] as const
 

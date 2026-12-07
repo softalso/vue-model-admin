@@ -106,7 +106,7 @@ function payloadOf(overrides: Record<string, unknown> = {}): Record<string, unkn
 }
 
 describe('角色元数据与访问控制', () => {
-  it('admin 可读取矩阵元数据，editor 无 system.roles:view 被 403', async () => {
+  it('admin 可读取矩阵元数据；editor 无 system.roles 菜单被 403', async () => {
     const headers = await adminHeaders()
     const meta = await client.request<RoleMeta>({
       url: '/roles/meta',
@@ -117,8 +117,8 @@ describe('角色元数据与访问控制', () => {
     expect(meta.menus.map((menu) => menu.key)).toEqual(
       expect.arrayContaining(['model.users', 'model.orders', 'system.roles']),
     )
+    // 角色页没有详情；system.roles 只声明增删改，页面 / 列表读取由菜单键控制
     expect(meta.menus.find((menu) => menu.key === 'system.roles')?.actions).toEqual([
-      'view',
       'add',
       'edit',
       'delete',
@@ -133,6 +133,56 @@ describe('角色元数据与访问控制', () => {
         silent: true,
       }),
     ).rejects.toMatchObject({ status: 403 })
+  })
+
+  it('有 system.roles 菜单、无任何动作时仍可读取角色列表', async () => {
+    const headers = await adminHeaders()
+    const code = `readonly-${Date.now().toString(36)}`
+    const created = await createRole(
+      headers,
+      payloadOf({ code, name: '只读角色管理', menus: ['system.roles'], permissions: [] }),
+    )
+
+    await client.request({
+      method: 'PUT',
+      url: '/accounts/2/role',
+      body: { roleCode: code },
+      headers,
+      expected: 'data',
+    })
+
+    try {
+      const editor = await login('editor', 'editor123')
+      const editorHeaders = bearer(editor.accessToken)
+
+      const meta = await client.request<RoleMeta>({
+        url: '/roles/meta',
+        headers: editorHeaders,
+        expected: 'data',
+      })
+      expect(meta.menus.length).toBeGreaterThan(0)
+
+      const roles = await client.request<RoleView[]>({
+        url: '/roles',
+        headers: editorHeaders,
+        expected: 'data',
+      })
+      expect(roles.map((role) => role.code)).toContain('admin')
+    } finally {
+      await client.request({
+        method: 'PUT',
+        url: '/accounts/2/role',
+        body: { roleCode: 'editor' },
+        headers,
+        expected: 'data',
+      })
+      await client.request({
+        method: 'DELETE',
+        url: `/roles/${created.id}`,
+        headers,
+        expected: 'none',
+      })
+    }
   })
 
   it('种子角色包含 admin / viewer 系统角色与 editor / auditor 示例角色', async () => {
@@ -238,6 +288,70 @@ describe('角色 CRUD 与校验', () => {
     await expect(
       createRole(headers, payloadOf({ menus: ['model.unknown'], permissions: [] }), true),
     ).rejects.toMatchObject({ status: 400 })
+
+    // system.roles 没有详情动作，view 不再是合法动作
+    await expect(
+      createRole(
+        headers,
+        payloadOf({ menus: ['system.roles'], permissions: ['system.roles:view'] }),
+        true,
+      ),
+    ).rejects.toMatchObject({ status: 400 })
+  })
+
+  it('角色名称最长 50 字符', async () => {
+    const headers = await adminHeaders()
+    const maxName = 'a'.repeat(50)
+    const created = await createRole(
+      headers,
+      payloadOf({ code: `max-${Date.now().toString(36)}`, name: maxName }),
+    )
+    expect(created.name).toBe(maxName)
+
+    await expect(
+      createRole(
+        headers,
+        payloadOf({ code: `long-${Date.now().toString(36)}`, name: 'a'.repeat(51) }),
+        true,
+      ),
+    ).rejects.toMatchObject({ status: 400 })
+
+    await client.request({
+      method: 'DELETE',
+      url: `/roles/${created.id}`,
+      headers,
+      expected: 'none',
+    })
+  })
+
+  it('并发编辑按最后写入覆盖（当前无版本号）', async () => {
+    const headers = await adminHeaders()
+    const created = await createRole(headers, payloadOf({ name: '并发-初始' }))
+
+    await client.request({
+      method: 'PUT',
+      url: `/roles/${created.id}`,
+      body: { name: '并发-第一次' },
+      headers,
+      expected: 'data',
+    })
+    await client.request({
+      method: 'PUT',
+      url: `/roles/${created.id}`,
+      body: { name: '并发-第二次' },
+      headers,
+      expected: 'data',
+    })
+
+    const roles = await listRoles(headers)
+    expect(roles.find((role) => role.id === created.id)?.name).toBe('并发-第二次')
+
+    await client.request({
+      method: 'DELETE',
+      url: `/roles/${created.id}`,
+      headers,
+      expected: 'none',
+    })
   })
 
   it('空组合合法（可登录但无业务入口）', async () => {
