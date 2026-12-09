@@ -53,4 +53,29 @@ export interface AccountRow {
   locked: boolean
 }
 
+/** 角色列表查询（服务端分页） */
+export interface RoleListQuery {
+  page: number
+  pageSize: number
+  keyword?: string
+  scope?: 'system' | 'custom'
+}
+
+/** 账号列表查询（服务端分页） */
+export interface AccountListQuery {
+  page: number
+  pageSize: number
+  keyword?: string
+  roleCode?: string
+}
+
+/** 角色下拉选项：附带解析后的有效权限，供迁移 / 改绑时做防自锁判定 */
+export interface RoleOption {
+  code: string
+  name: string
+  system: boolean
+  menus: MenuKey[]
+  permissions: ScopedPermission[]
+}
+
 export type RoleEditorMode = 'create' | 'edit' | 'copy'

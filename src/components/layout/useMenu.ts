@@ -1,58 +1,13 @@
-import { useAuthStore } from '@/stores/auth'
-import type { MenuKey } from '@/types/menu'
+import { HomeOutlined, InfoCircleOutlined, TableOutlined } from '@ant-design/icons-vue'
+
 import {
-  AccountBookOutlined,
-  CheckCircleOutlined,
-  ContactsOutlined,
-  FileSearchOutlined,
-  HomeOutlined,
-  InfoCircleOutlined,
-  MoneyCollectOutlined,
-  ProfileOutlined,
-  ReadOutlined,
-  SettingOutlined,
-  ShoppingOutlined,
-  TableOutlined,
-  TeamOutlined,
-} from '@ant-design/icons-vue'
-
-/** 图标组件引用：给 <component :is> 渲染（菜单/收起态/面包屑共用） */
-export type IconComponent = typeof HomeOutlined
-
-/** 每张表对应的菜单图标 */
-const MODEL_ICONS: Record<string, IconComponent> = {
-  orders: ProfileOutlined,
-  invoices: AccountBookOutlined,
-  products: ShoppingOutlined,
-  articles: ReadOutlined,
-  users: TeamOutlined,
-  contacts: ContactsOutlined,
-  tasks: CheckCircleOutlined,
-  logs: FileSearchOutlined,
-}
-
-/** 数据表按业务域分组的顺序（数组保证 submenu 排列稳定），二级组 → 三级叶子 */
-const MODEL_GROUPS: { key: string; labelKey: string; icon: IconComponent; members: string[] }[] = [
-  {
-    key: 'models-group-trade',
-    labelKey: 'nav.trade',
-    icon: MoneyCollectOutlined,
-    members: ['orders', 'invoices'],
-  },
-  {
-    key: 'models-group-product',
-    labelKey: 'nav.product',
-    icon: ShoppingOutlined,
-    members: ['products', 'articles'],
-  },
-  {
-    key: 'models-group-collab',
-    labelKey: 'nav.collab',
-    icon: TeamOutlined,
-    members: ['users', 'contacts', 'tasks'],
-  },
-  { key: 'models-group-ops', labelKey: 'nav.ops', icon: FileSearchOutlined, members: ['logs'] },
-]
+  RESOURCES,
+  RESOURCE_GROUPS,
+  resourceGroupByKey,
+  type IconComponent,
+  type ResourceDef,
+} from '@/config/resources'
+import { usePermission } from '@/composables/usePermission'
 
 /** 菜单节点：key 即路由路径或分组 key，label 走 t()，icon 仅叶子/分组/一级 */
 export interface AppMenuNode {
@@ -72,8 +27,17 @@ function toPlain(nodes: AppMenuNode[]): PlainMenuNode[] {
   }))
 }
 
+/** 按 order 稳定排序（不修改入参） */
+function sortByOrder<T extends { order: number }>(list: readonly T[]): T[] {
+  return [...list].sort((a, b) => a.order - b.order)
+}
+
+/** 系统管理分组（注册表常量） */
+const systemGroup = resourceGroupByKey('system-group')
+
 /**
  * 后台菜单树（单一数据源）：antd 菜单、面包屑、页签标题都以此为准。
+ * 分组与叶子均来自 `src/config/resources.ts`，不再硬编码。
  * - menuTree：含图标（供 #iconRender 与面包屑查找）
  * - menuItems：纯 key/label 结构（喂 antd，避免 parseItems 误读 icon 字段）
  * - activeChain(path)：从首页到目标节点的祖先链（含分组）
@@ -82,14 +46,25 @@ function toPlain(nodes: AppMenuNode[]): PlainMenuNode[] {
 export function useAppMenu() {
   const { t } = useI18n()
   const route = useRoute()
-  const auth = useAuthStore()
+  const { canMenu } = usePermission()
 
-  /** 按角色菜单键过滤叶子；空分组整体隐藏，分组全空时 /models 节点也隐藏 */
-  const visibleGroups = computed(() =>
-    MODEL_GROUPS.map((group) => ({
-      ...group,
-      members: group.members.filter((modelKey) => auth.hasMenu(`model.${modelKey}` as MenuKey)),
-    })).filter((group) => group.members.length > 0),
+  /** 可见模型资源：按角色菜单键过滤，空分组整体隐藏 */
+  const visibleModelGroups = computed(() =>
+    sortByOrder(RESOURCE_GROUPS.filter((group) => group.key.startsWith('models-group-')))
+      .map((group) => ({
+        ...group,
+        members: sortByOrder(
+          RESOURCES.filter((resource) => resource.groupKey === group.key && resource.visible),
+        ).filter((resource) => canMenu(resource.key)),
+      }))
+      .filter((group) => group.members.length > 0),
+  )
+
+  /** 可见系统资源：默认只有 admin / 被授予 system.* 的角色可见 */
+  const visibleSystemResources = computed<ResourceDef[]>(() =>
+    sortByOrder(
+      RESOURCES.filter((resource) => resource.groupKey === 'system-group' && resource.visible),
+    ).filter((resource) => canMenu(resource.key)),
   )
 
   /** 含图标的完整菜单树 */
@@ -98,37 +73,34 @@ export function useAppMenu() {
       { key: '/', label: t('nav.home'), icon: HomeOutlined },
       { key: '/about', label: t('nav.about'), icon: InfoCircleOutlined },
     ]
-    if (visibleGroups.value.length > 0) {
+    if (visibleModelGroups.value.length > 0) {
       nodes.push({
         key: '/models',
         label: t('nav.models'),
         icon: TableOutlined,
-        children: visibleGroups.value.map((group) => ({
+        children: visibleModelGroups.value.map((group) => ({
           key: group.key,
           label: t(group.labelKey),
           icon: group.icon,
-          children: group.members.map((modelKey) => ({
-            key: `/models/${modelKey}`,
-            // 表名统一走 t('model.<key>')，与路由 meta.titleKey 同源，供菜单/面包屑/多页签共用
-            label: t(`model.${modelKey}`),
-            icon: MODEL_ICONS[modelKey],
+          children: group.members.map((resource) => ({
+            key: resource.path,
+            // 标题与路由 meta.titleKey 同源，供菜单/面包屑/多页签共用
+            label: t(resource.titleKey),
+            icon: resource.icon,
           })),
         })),
       })
     }
-    // 系统管理：默认只有 admin 角色可见；自定义角色可由权限矩阵授予 system.roles
-    if (auth.hasMenu('system.roles')) {
+    if (visibleSystemResources.value.length > 0) {
       nodes.push({
         key: 'system-group',
-        label: t('nav.system'),
-        icon: SettingOutlined,
-        children: [
-          {
-            key: '/system/roles',
-            label: t('system.roles.title'),
-            icon: SettingOutlined,
-          },
-        ],
+        label: t(systemGroup?.labelKey ?? 'nav.system'),
+        icon: systemGroup?.icon,
+        children: visibleSystemResources.value.map((resource) => ({
+          key: resource.path,
+          label: t(resource.titleKey),
+          icon: resource.icon,
+        })),
       })
     }
     return nodes

@@ -155,7 +155,7 @@ import ModelDetailModal from '@/c/model-crud/detail/ModelDetailModal.vue'
 import ModelFormModal from '@/c/model-crud/form/ModelFormModal.vue'
 import { useModelCrud } from '@/c/model-crud/useModelCrud'
 import { useApp } from '@/composables/app'
-import { useAuthStore } from '@/stores/auth'
+import { usePermission } from '@/composables/usePermission'
 import type { ModelApi } from '@/api/model'
 import type { FormLayoutItem, ModelDef } from '@/models/types'
 import type { MenuKey } from '@/types/menu'
@@ -182,7 +182,7 @@ const { t } = useI18n()
 const { message } = useApp()
 const attrs = useAttrs()
 
-const auth = useAuthStore()
+const { can } = usePermission()
 
 /** 当前模型对应的菜单/资源键：资源级动作码 = `<menuKey>:<action>` */
 const menuKey = computed(() => `model.${props.model.key}` as MenuKey)
@@ -192,7 +192,7 @@ const menuKey = computed(() => `model.${props.model.key}` as MenuKey)
  * 模型只描述字段，不声明按钮；前端只用于 UX，真正的强制点在 Mock/真实后端。
  */
 const effectivePermissions = computed(() =>
-  ALL_PERMISSION_CODES.filter((code) => auth.hasPermission(code, menuKey.value)),
+  ALL_PERMISSION_CODES.filter((code) => can(code, menuKey.value)),
 )
 
 const crud = useModelCrud({

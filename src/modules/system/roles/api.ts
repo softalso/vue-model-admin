@@ -2,17 +2,42 @@
  * 角色 / 账号接口（模块私有）。
  */
 import { request } from '@/api/http'
+import type { PageResult } from '@/api/core/types'
 
-import type { AccountRow, Role, RoleMeta, RolePayload, RoleUpdatePayload } from './types'
+import type {
+  AccountListQuery,
+  AccountRow,
+  Role,
+  RoleListQuery,
+  RoleMeta,
+  RoleOption,
+  RolePayload,
+  RoleUpdatePayload,
+} from './types'
 
 /** 权限矩阵元数据：菜单键 + 每菜单支持动作 */
 export function fetchRoleMeta(): Promise<RoleMeta> {
   return request<RoleMeta>({ url: '/roles/meta', expected: 'data' })
 }
 
-/** 角色列表（含成员数与解析后的有效权限） */
-export function fetchRoles(): Promise<Role[]> {
-  return request<Role[]>({ url: '/roles', expected: 'data' })
+/** 角色列表（服务端分页 + 关键字 + 系统/自定义范围） */
+export function fetchRoles(query: RoleListQuery): Promise<PageResult<Role>> {
+  return request<PageResult<Role>>({
+    method: 'GET',
+    url: '/roles',
+    params: {
+      page: query.page,
+      pageSize: query.pageSize,
+      keyword: query.keyword || undefined,
+      scope: query.scope || undefined,
+    },
+    expected: 'list',
+  })
+}
+
+/** 角色下拉选项：不受列表分页影响，避免为了全量绕过列表权限 */
+export function fetchRoleOptions(): Promise<RoleOption[]> {
+  return request<RoleOption[]>({ url: '/roles/options', expected: 'data' })
 }
 
 export function createRole(payload: RolePayload): Promise<Role> {
@@ -33,9 +58,19 @@ export function deleteRole(id: number, transferTo?: string): Promise<void> {
   })
 }
 
-/** 账号列表（含角色编码与锁定标记） */
-export function fetchAccounts(): Promise<AccountRow[]> {
-  return request<AccountRow[]>({ url: '/accounts', expected: 'data' })
+/** 账号列表（服务端分页 + 关键字 + 角色过滤） */
+export function fetchAccounts(query: AccountListQuery): Promise<PageResult<AccountRow>> {
+  return request<PageResult<AccountRow>>({
+    method: 'GET',
+    url: '/accounts',
+    params: {
+      page: query.page,
+      pageSize: query.pageSize,
+      keyword: query.keyword || undefined,
+      roleCode: query.roleCode || undefined,
+    },
+    expected: 'list',
+  })
 }
 
 /** 账号角色绑定 */

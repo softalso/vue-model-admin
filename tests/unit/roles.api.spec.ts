@@ -12,6 +12,7 @@ import {
   deleteRole,
   fetchAccounts,
   fetchRoleMeta,
+  fetchRoleOptions,
   fetchRoles,
   updateAccountRole,
   updateRole,
@@ -23,15 +24,28 @@ beforeEach(() => {
 })
 
 describe('角色接口封装', () => {
-  it('读取元数据 / 列表 / 账号列表', async () => {
+  it('读取元数据 / 分页列表 / 下拉选项 / 账号分页', async () => {
     await fetchRoleMeta()
     expect(http.request).toHaveBeenLastCalledWith({ url: '/roles/meta', expected: 'data' })
 
-    await fetchRoles()
-    expect(http.request).toHaveBeenLastCalledWith({ url: '/roles', expected: 'data' })
+    await fetchRoles({ page: 1, pageSize: 20 })
+    expect(http.request).toHaveBeenLastCalledWith({
+      method: 'GET',
+      url: '/roles',
+      params: { page: 1, pageSize: 20, keyword: undefined, scope: undefined },
+      expected: 'list',
+    })
 
-    await fetchAccounts()
-    expect(http.request).toHaveBeenLastCalledWith({ url: '/accounts', expected: 'data' })
+    await fetchRoleOptions()
+    expect(http.request).toHaveBeenLastCalledWith({ url: '/roles/options', expected: 'data' })
+
+    await fetchAccounts({ page: 2, pageSize: 10, keyword: 'admin', roleCode: 'admin' })
+    expect(http.request).toHaveBeenLastCalledWith({
+      method: 'GET',
+      url: '/accounts',
+      params: { page: 2, pageSize: 10, keyword: 'admin', roleCode: 'admin' },
+      expected: 'list',
+    })
   })
 
   it('新建 / 编辑角色', async () => {

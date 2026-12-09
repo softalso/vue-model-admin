@@ -41,8 +41,8 @@
 
 ### 2.1 本轮规划范围
 
-1. **资源注册表收敛**：菜单、路由、组件、动作、文案 key 的单一来源。
-2. **前端权限封装**：`usePermission` / `<Can>` / `v-permission`。
+1. **资源注册表收敛**：菜单、路由、组件、文案 key 的单一来源；动作能力由服务端声明。
+2. **前端权限判定**：统一走 `usePermission().can()`；隐藏用 `v-if`，禁用用 `:disabled`，不引入全局权限指令。
 3. **角色 / 账号列表搜索与分页**。
 4. **防自锁提示**。
 5. **跨标签页 E2E**。
@@ -72,20 +72,22 @@
 
 ### 3.1 能力归代码，配置归数据
 
-| 维度                             | 归属           | 运行期可改 |
-| -------------------------------- | -------------- | ---------- |
-| 页面组件、路由路径、动作语义     | 代码资源注册表 | 否         |
-| 菜单标题、图标、排序、分组、显隐 | 数据库菜单表   | 是         |
-| 角色、账号、部门、权限分配       | 数据库         | 是         |
+| 维度                               | 归属           | 运行期可改 |
+| ---------------------------------- | -------------- | ---------- |
+| 页面组件、路由路径                 | 代码资源注册表 | 否         |
+| 动作能力（是否支持新增/编辑/删除） | 服务端能力声明 | 否         |
+| 菜单标题、图标、排序、分组、显隐   | 数据库菜单表   | 是         |
+| 角色、账号、部门、权限分配         | 数据库         | 是         |
 
-后台只能在已注册的能力范围内编排菜单与授权，不能凭空创建页面或动作。
+后台只能在已注册的能力范围内编排菜单与授权，不能凭空创建页面，也不能声明服务端未支持的动作。
 
 ### 3.2 收敛与灵活性
 
-- 代码侧维护 `ResourceDef` 注册表，派生：`MenuKey`、路由、菜单树、`MENU_ACTIONS`、i18n key 校验；
-- 启动时校验：资源有组件 / 路由、菜单 key 存在、动作已声明、无孤儿路由与重复 key；
-- 运行期校验：角色保存、菜单 CRUD 均按注册表校验，非法数据 400；
-- 契约测试固定注册表 ↔ 路由 ↔ 菜单 ↔ 角色矩阵的一致性。
+- 代码侧维护 `ResourceDef` 注册表，派生：`MenuKey`、路由、菜单树；
+- 动作能力由服务端能力声明（`mock/capabilities.ts`）决定，前端不重复维护；
+- 启动时校验：资源有组件 / 路由、菜单 key 存在、无孤儿路由与重复 key；
+- 运行期校验：角色保存、菜单 CRUD 均按服务端能力声明校验，非法数据 400；
+- 契约测试固定注册表 ↔ 路由 ↔ 菜单 ↔ 服务端能力声明的菜单键一致性。
 
 灵活性来自「元数据可配」：改名、换图标、调顺序、隐藏、分组、绑定角色都无需发版；新增页面仍需在代码注册，之后菜单可后台调整。
 
@@ -134,14 +136,13 @@ interface ResourceDef {
   key: string
   routeName: string
   path: string
-  /** 前端组件白名单 key */
-  componentKey: string
+  /** 页面组件（动态 import，构成组件白名单） */
+  component: RouteComponent
   titleKey: string
-  iconKey?: string
-  /** 该资源支持的动作（服务端能力声明） */
-  actions: PermissionCode[]
-  /** 默认菜单元数据；后台可覆盖 */
-  defaultMeta: { parentKey?: string; order: number; visible: boolean }
+  icon: Component
+  groupKey: string
+  order: number
+  visible: boolean
 }
 ```
 
@@ -149,18 +150,19 @@ interface ResourceDef {
 
 - `MenuKey` 从注册表派生，保留类型安全；
 - 路由表与菜单树由注册表生成，`useMenu` 不再硬编码分组；
-- `MENU_ACTIONS` 由注册表生成，角色矩阵元数据直接复用；
+- 动作能力由 `mock/capabilities.ts` 声明，前端不重复维护；
 - 启动校验：注册表 ↔ 路由 ↔ 菜单表 ↔ i18n；
-- 新增页面只改注册表一处；菜单展示由数据覆盖。
+- 新增页面只需在注册表补一条、补页面与文案，菜单展示由数据覆盖。
 
-### 5.2 前端权限封装
+### 5.2 前端权限判定
 
-- `usePermission()`：`can('model.orders:edit')` / `canMenu('model.orders')`；
-- `<Can menu="model.orders" action="edit">`；
-- `v-permission`：表格操作列等场景；
+- 唯一入口 `usePermission()`：`can('model.orders:edit')` / `canMenu('model.orders')`；
+- 模板隐藏用 `v-if="can(...)"`，禁用用 `:disabled="!can(...)"`；
+- 不引入 `<Can>` 组件或 `v-permission` 全局指令，避免同一页面出现多种权限写法；
+- 同一页面只允许一种隐藏实现，隐藏与禁用必须语义明确；
 - 响应 `auth.user` 变化，权限收窄时自动移除；
 - 区分隐藏与「禁用 + 原因提示」；不替代路由守卫与服务端校验；
-- 测试：权限变化后 DOM 更新、无权限不渲染、slot 正常渲染。
+- 测试：权限变化后 DOM 更新、无权限不渲染、禁用态正确。
 
 ### 5.3 角色 / 账号搜索与分页
 
@@ -294,10 +296,10 @@ interface Department {
 
 不做「后台配置任意组件」；采用「元数据 + 组件白名单」：
 
-- 代码注册表负责组件、路由、动作；
+- 代码注册表负责组件、路由；
 - 菜单表负责 `resourceKey`、标题、图标、排序、父级、显隐、类型；
 - 后端返回按当前角色过滤后的菜单树；
-- 前端按 `componentKey` 从静态白名单解析组件，未知 key 忽略并告警；
+- 前端按组件白名单解析组件，未知资源忽略并告警；
 - 删除菜单检查角色引用与子菜单；
 - 菜单 CRUD 需要 `system.menus:*` 菜单键与动作声明；
 - 幂等种子：首次启动按注册表补齐缺失菜单，已有元数据不覆盖。
@@ -312,7 +314,7 @@ interface Department {
 | `/api/menus`       | 新增菜单 CRUD 与当前用户菜单树                                                                       |
 | `/api/departments` | 新增部门树 CRUD                                                                                      |
 | `mock/data/*.json` | 新增 `menus` / `departments` 表；账号表扩展生命周期字段；种子版本递增                                |
-| 前端注册表         | `src/types/menu.ts`、`src/router/index.ts`、`useMenu`、`MENU_ACTIONS` 收敛到 `ResourceDef`           |
+| 前端注册表         | `src/types/menu.ts`、`src/router/index.ts`、`useMenu` 收敛到 `ResourceDef`；动作能力保留在服务端声明 |
 
 ## 七、迁移与兼容
 
@@ -328,7 +330,7 @@ interface Department {
 | ---- | --------------------------------------------------------------------------- |
 | 单元 | 注册表派生与校验、权限封装响应性、多角色并集、防自锁判定、菜单树合并        |
 | 契约 | 角色 / 账号分页、options、账号 CRUD / 启停 / 会话失效、菜单 CRUD、部门 CRUD |
-| 组件 | 搜索分页、自锁确认、权限指令 / 组件、账号表单、部门树                       |
+| 组件 | 搜索分页、自锁确认、权限判定、账号表单、部门树                              |
 | E2E  | 跨标签页权限同步、账号禁用后旧会话失效、菜单动态调整后路由 / 菜单一致       |
 | 回归 | 现有 RBAC / CRUD / 认证用例；`MOCK_AUTH=0` 行为不变                         |
 
@@ -367,3 +369,15 @@ interface Department {
 - 历史计划已合并进本文并从 `docs/rbac/` 移除，可通过 git 历史追溯；
 - 每个 Release 完成后在本文回填「执行记录」与验证结果；
 - `docs/rbac/README.md` 只保留本文件索引与认证 / 项目评审的交叉引用。
+
+## 十一、执行记录
+
+### R1（2026-12-08，分支 `feature/rbac-r1`）
+
+- 资源注册表：新增 `src/config/resources.ts` 与 `actions.ts`；组件 loader 内联到注册表（删除 `views.ts`），删除 `ResourceDef.actions`，动作能力仅由 `mock/capabilities.ts` 声明；派生 `MenuKey`、路由表、菜单树，新增启动校验与菜单键契约测试。
+- 前端权限判定：统一走 `usePermission().can()`，角色页、`ModelCrudPage`、`useMenu` 接入；隐藏用 `v-if`、禁用用 `:disabled`，不引入 `<Can>` / `v-permission`。
+- 搜索分页：`GET /api/roles`、`GET /api/accounts` 统一返回 `{ rows, total }`；新增 `GET /api/roles/options`（附带解析后的有效权限，供防自锁判定）；角色页接入 ProSearch + ProTable 服务端分页，成员抽屉支持关键字 / 角色过滤与分页。
+- 防自锁：`lockout.ts` 纯函数 + `useLockoutConfirm` 二次确认，覆盖自身角色编辑、删除迁移、自身账号改绑。
+- 跨标签页 E2E：`tests/e2e/rbac-cross-tab.spec.ts` 覆盖收回菜单跳 403、账号改绑写按钮消失、403 后按钮收敛三个场景。
+- 验证结果：`type-check`、`lint`、`format:check` 通过；`pnpm test` 635 用例全部通过；跨标签页 E2E 3/3 通过。
+- 范围说明：R1 账号列表仅做分页 / 关键字 / 角色过滤，`status` 参数预留；因 access token 存在 localStorage（同 BrowserContext 共享），跨标签页 E2E 通过管理员 API 变更 + 同源第二标签页广播验证收敛链路。

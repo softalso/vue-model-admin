@@ -11,6 +11,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const api = vi.hoisted(() => ({
   fetchRoleMeta: vi.fn(),
   fetchRoles: vi.fn(),
+  fetchRoleOptions: vi.fn(),
   createRole: vi.fn(),
   updateRole: vi.fn(),
   deleteRole: vi.fn(),
@@ -69,9 +70,18 @@ const roles: Role[] = [
 
 beforeEach(() => {
   i18n.global.locale.value = 'zh-CN'
-  api.fetchRoles.mockResolvedValue(roles)
+  api.fetchRoles.mockResolvedValue({ rows: roles, total: roles.length })
+  api.fetchRoleOptions.mockResolvedValue(
+    roles.map((role) => ({
+      code: role.code,
+      name: role.name,
+      system: role.system,
+      menus: role.menus,
+      permissions: role.permissions,
+    })),
+  )
   api.fetchRoleMeta.mockResolvedValue(meta)
-  api.fetchAccounts.mockResolvedValue([])
+  api.fetchAccounts.mockResolvedValue({ rows: [], total: 0 })
   vi.clearAllMocks()
 })
 
@@ -183,7 +193,8 @@ describe('角色变更链路', () => {
       .find((button) => button.text().includes('删除'))!
     await deleteButton.trigger('click')
 
-    const select = wrapper.findAllComponents(Select)[0]
+    // 迁移目标下拉在删除弹窗内，避免命中 ProSearch 的筛选下拉
+    const select = wrapper.find('.ant-modal-body').findComponent(Select)
     // v-model:value 监听 update:value（Select 的 change 不会自动更新绑定值）
     select.vm.$emit('update:value', 'viewer')
     await wrapper.vm.$nextTick()

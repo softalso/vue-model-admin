@@ -420,6 +420,46 @@ function accountView(account: MockAccount, roles: RoleRow[]) {
   }
 }
 
+/** 正整数查询参数：非法值回退默认值，超过上限按上限收敛 */
+function positiveInt(
+  value: string | null,
+  fallback: number,
+  max = Number.MAX_SAFE_INTEGER,
+): number {
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed < 1) return fallback
+  return Math.min(parsed, max)
+}
+
+/** 角色 / 账号列表的通用查询参数（status 预留，R1 尚未落到账号模型） */
+function pageParams(req: IncomingMessage): {
+  page: number
+  pageSize: number
+  keyword: string
+  scope: string
+  roleCode: string
+} {
+  const params = new URL(req.url ?? '/', 'http://localhost').searchParams
+  return {
+    page: positiveInt(params.get('page'), 1),
+    pageSize: positiveInt(params.get('pageSize'), 20, 100),
+    keyword: (params.get('keyword') ?? '').trim(),
+    scope: (params.get('scope') ?? '').trim(),
+    roleCode: (params.get('roleCode') ?? '').trim(),
+  }
+}
+
+/** 关键字匹配（编码 / 名称 / 账号等，忽略大小写） */
+function includesKeyword(target: string, keyword: string): boolean {
+  return target.toLowerCase().includes(keyword.toLowerCase())
+}
+
+/** 内存分页切片 */
+function pageSlice<T>(rows: readonly T[], page: number, pageSize: number): T[] {
+  const start = (page - 1) * pageSize
+  return rows.slice(start, start + pageSize)
+}
+
 /** /api/roles 系列：meta / 列表 / 新建 / 编辑 / 删除（含成员迁移） */
 async function handleRoles(
   req: IncomingMessage,
@@ -438,10 +478,43 @@ async function handleRoles(
     return
   }
 
+  if (sub === 'options') {
+    if (method !== 'GET') throw new HttpError(405, `不支持的方法：${method}`)
+    // 下拉只需菜单访问；返回解析后的有效权限，便于前端做防自锁判定
+    requireMenuAccess(actor, SYSTEM_MENU)
+    const roles = await listRoleViews()
+    send(res, 200, {
+      code: 0,
+      message: 'ok',
+      data: roles.map((role) => ({
+        code: role.code,
+        name: role.name,
+        system: role.system,
+        menus: role.menus,
+        permissions: role.permissions,
+      })),
+    })
+    return
+  }
+
   if (sub == null) {
     if (method === 'GET') {
       requireMenuAccess(actor, SYSTEM_MENU)
-      send(res, 200, { code: 0, message: 'ok', data: await listRoleViews() })
+      const { page, pageSize, keyword, scope } = pageParams(req)
+      let rows = await listRoleViews()
+      if (keyword) {
+        rows = rows.filter(
+          (role) => includesKeyword(role.code, keyword) || includesKeyword(role.name, keyword),
+        )
+      }
+      if (scope === 'system') rows = rows.filter((role) => role.system)
+      else if (scope === 'custom') rows = rows.filter((role) => !role.system)
+      send(res, 200, {
+        code: 0,
+        message: 'ok',
+        rows: pageSlice(rows, page, pageSize),
+        total: rows.length,
+      })
       return
     }
     if (method === 'POST') {
@@ -533,11 +606,21 @@ async function handleAccounts(
   if (sub == null) {
     if (method !== 'GET') throw new HttpError(405, `不支持的方法：${method}`)
     requireMenuAccess(actor, SYSTEM_MENU)
+    const { page, pageSize, keyword, roleCode } = pageParams(req)
     const [roles, accounts] = await Promise.all([listRoles(), listAccounts()])
+    let rows = accounts.map((account) => accountView(account, roles))
+    if (keyword) {
+      rows = rows.filter(
+        (account) =>
+          includesKeyword(account.username, keyword) || includesKeyword(account.name, keyword),
+      )
+    }
+    if (roleCode) rows = rows.filter((account) => account.roleCode === roleCode)
     send(res, 200, {
       code: 0,
       message: 'ok',
-      data: accounts.map((account) => accountView(account, roles)),
+      rows: pageSlice(rows, page, pageSize),
+      total: rows.length,
     })
     return
   }
@@ -554,9 +637,9 @@ async function handleAccounts(
     if (!(await findRoleByCode(roleCode))) {
       throw new HttpError(400, `目标角色不存在：${roleCode}`)
     }
-    await bindAccountRole(account.id, roleCode)
+    const updated = (await bindAccountRole(account.id, roleCode)) ?? account
     const roles = await listRoles()
-    send(res, 200, { code: 0, message: 'ok', data: accountView(account, roles) })
+    send(res, 200, { code: 0, message: 'ok', data: accountView(updated, roles) })
     return
   }
 

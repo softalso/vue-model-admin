@@ -26,8 +26,8 @@ async function fetchRoles(page: Page, token: string): Promise<RoleRow[]> {
   const response = await page.request.get('/api/roles', {
     headers: { Authorization: `Bearer ${token}` },
   })
-  const body = (await response.json()) as { data: RoleRow[] }
-  return body.data
+  const body = (await response.json()) as { rows: RoleRow[]; total: number }
+  return body.rows
 }
 
 test.describe('角色管理', () => {
@@ -124,6 +124,9 @@ test.describe('角色管理', () => {
       const roleMenuRow = modal.locator('tbody tr[data-row-key]').filter({ hasText: '角色管理' })
       await roleMenuRow.locator('.ant-checkbox-wrapper').first().click()
       await modal.getByRole('button', { name: /保\s*存/ }).click()
+
+      // 防自锁二次确认：确认后才会真正保存
+      await page.getByRole('button', { name: '仍然继续' }).click()
 
       // 保存后立即失去当前页权限：跳 403，且「角色管理」页签被清理
       await expect(page).toHaveURL(/\/forbidden/, { timeout: 10_000 })

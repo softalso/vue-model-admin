@@ -15,26 +15,24 @@ vi.mock('@/modules/system/roles/api', () => api)
 
 import { i18n } from '@/locales'
 import AccountRoleDrawer from '@/modules/system/roles/AccountRoleDrawer.vue'
-import type { AccountRow, Role } from '@/modules/system/roles/types'
+import type { AccountRow, RoleOption } from '@/modules/system/roles/types'
 
-const roles: Role[] = [
+import { createAuthPinia } from '../helpers/auth'
+
+const roleOptions: RoleOption[] = [
   {
-    id: 1,
     code: 'admin',
     name: '管理员',
     system: true,
     menus: ['system.roles'],
     permissions: ['system.roles:edit'],
-    memberCount: 1,
   },
   {
-    id: 2,
     code: 'editor',
     name: '运营编辑',
     system: false,
     menus: ['model.orders'],
     permissions: ['model.orders:view'],
-    memberCount: 1,
   },
 ]
 
@@ -59,17 +57,22 @@ const accounts: AccountRow[] = [
 
 function mountDrawer(canEdit = true) {
   return mount(AccountRoleDrawer, {
-    props: { open: true, roles, canEdit },
+    props: { open: true, roleOptions, canEdit },
     global: {
-      plugins: [i18n],
+      plugins: [i18n, createAuthPinia()],
       stubs: { teleport: true },
     },
   })
 }
 
+/** 账号行内的角色下拉（排除 ProSearch 的角色筛选下拉） */
+function rowSelects(wrapper: ReturnType<typeof mountDrawer>) {
+  return wrapper.findAll('tbody tr[data-row-key]').map((row) => row.findComponent(Select))
+}
+
 beforeEach(() => {
   i18n.global.locale.value = 'zh-CN'
-  api.fetchAccounts.mockResolvedValue(accounts)
+  api.fetchAccounts.mockResolvedValue({ rows: accounts, total: accounts.length })
   api.updateAccountRole.mockResolvedValue({
     ...accounts[1],
     roleCode: 'admin',
@@ -85,18 +88,20 @@ describe('AccountRoleDrawer', () => {
     expect(wrapper.text()).toContain('admin')
     expect(wrapper.text()).toContain('editor')
 
-    const selects = wrapper.findAllComponents(Select)
+    const selects = rowSelects(wrapper)
     expect(selects).toHaveLength(2)
-    expect(selects[0].props('disabled')).toBe(true)
-    expect(selects[1].props('disabled')).toBe(false)
+    expect(selects[0]?.props('disabled')).toBe(true)
+    expect(selects[1]?.props('disabled')).toBe(false)
   })
 
   it('改绑角色后调用接口并上抛 changed', async () => {
     const wrapper = mountDrawer()
     await flushPromises()
 
-    const editorSelect = wrapper.findAllComponents(Select)[1]
-    editorSelect.vm.$emit('change', 'admin')
+    const editorRow = wrapper
+      .findAll('tbody tr[data-row-key]')
+      .find((row) => row.text().includes('editor'))!
+    await editorRow.findComponent(Select).vm.$emit('change', 'admin')
     await flushPromises()
 
     expect(api.updateAccountRole).toHaveBeenCalledWith(2, 'admin')
@@ -106,11 +111,10 @@ describe('AccountRoleDrawer', () => {
     })
   })
 
-  it('没有 edit 权限时所有下拉禁用', async () => {
+  it('没有 edit 权限时所有账号下拉禁用', async () => {
     const wrapper = mountDrawer(false)
     await flushPromises()
 
-    const selects = wrapper.findAllComponents(Select)
-    expect(selects.every((select) => select.props('disabled') === true)).toBe(true)
+    expect(rowSelects(wrapper).every((select) => select.props('disabled') === true)).toBe(true)
   })
 })

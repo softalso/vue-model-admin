@@ -80,7 +80,13 @@ async function adminHeaders(): Promise<Record<string, string>> {
 }
 
 async function listRoles(headers: Record<string, string>): Promise<RoleView[]> {
-  return client.request<RoleView[]>({ url: '/roles', headers, expected: 'data' })
+  const page = await client.request<{ rows: RoleView[]; total: number }>({
+    url: '/roles',
+    params: { page: 1, pageSize: 100 },
+    headers,
+    expected: 'list',
+  })
+  return page.rows
 }
 
 async function createRole(
@@ -165,12 +171,13 @@ describe('角色元数据与访问控制', () => {
       })
       expect(meta.menus.length).toBeGreaterThan(0)
 
-      const roles = await client.request<RoleView[]>({
+      const roles = await client.request<{ rows: RoleView[]; total: number }>({
         url: '/roles',
+        params: { page: 1, pageSize: 100 },
         headers: editorHeaders,
-        expected: 'data',
+        expected: 'list',
       })
-      expect(roles.map((role) => role.code)).toContain('admin')
+      expect(roles.rows.map((role) => role.code)).toContain('admin')
     } finally {
       await client.request({
         method: 'PUT',
@@ -433,15 +440,16 @@ describe('系统角色保护', () => {
 describe('账号绑定与动态解析', () => {
   it('账号列表含角色信息，admin 账号锁定', async () => {
     const headers = await adminHeaders()
-    const accounts = await client.request<AccountView[]>({
+    const accounts = await client.request<{ rows: AccountView[]; total: number }>({
       url: '/accounts',
       headers,
-      expected: 'data',
+      expected: 'list',
     })
+    const rows = accounts.rows
 
-    const admin = accounts.find((account) => account.username === 'admin')
+    const admin = rows.find((account) => account.username === 'admin')
     expect(admin).toMatchObject({ roleCode: 'admin', locked: true })
-    expect(accounts.find((account) => account.username === 'editor')?.locked).toBe(false)
+    expect(rows.find((account) => account.username === 'editor')?.locked).toBe(false)
   })
 
   it('绑定角色后新登录按新角色解析；角色修改对既有 token 立即生效', async () => {
@@ -569,12 +577,12 @@ describe('角色删除与成员迁移', () => {
       expected: 'none',
     })
 
-    const accounts = await client.request<AccountView[]>({
+    const accounts = await client.request<{ rows: AccountView[]; total: number }>({
       url: '/accounts',
       headers,
-      expected: 'data',
+      expected: 'list',
     })
-    expect(accounts.find((account) => account.id === 3)?.roleCode).toBe('viewer')
+    expect(accounts.rows.find((account) => account.id === 3)?.roleCode).toBe('viewer')
 
     await expect(
       client.request({
@@ -623,5 +631,80 @@ describe('角色删除与成员迁移', () => {
       headers,
       expected: 'none',
     })
+  })
+})
+
+describe('角色 / 账号搜索与分页', () => {
+  it('角色列表返回 { rows, total }，options 附带解析后的有效权限', async () => {
+    const headers = await adminHeaders()
+
+    const page = await client.request<{ rows: RoleView[]; total: number }>({
+      url: '/roles',
+      params: { page: 1, pageSize: 2 },
+      headers,
+      expected: 'list',
+    })
+    expect(page.rows).toHaveLength(2)
+    expect(page.total).toBeGreaterThanOrEqual(4)
+
+    const options = await client.request<
+      { code: string; name: string; system: boolean; menus: string[]; permissions: string[] }[]
+    >({ url: '/roles/options', headers, expected: 'data' })
+    expect(options.map((role) => role.code)).toEqual(
+      expect.arrayContaining(['admin', 'viewer', 'editor', 'auditor']),
+    )
+    expect(options.find((role) => role.code === 'admin')?.menus).toContain('system.roles')
+    expect(options.find((role) => role.code === 'admin')?.permissions).toContain(
+      'system.roles:edit',
+    )
+  })
+
+  it('角色关键字与 scope 过滤', async () => {
+    const headers = await adminHeaders()
+
+    const custom = await client.request<{ rows: RoleView[]; total: number }>({
+      url: '/roles',
+      params: { page: 1, pageSize: 100, scope: 'custom' },
+      headers,
+      expected: 'list',
+    })
+    expect(custom.rows.every((role) => !role.system)).toBe(true)
+
+    const keyword = await client.request<{ rows: RoleView[]; total: number }>({
+      url: '/roles',
+      params: { page: 1, pageSize: 100, keyword: '审计' },
+      headers,
+      expected: 'list',
+    })
+    expect(keyword.rows.map((role) => role.code)).toEqual(['auditor'])
+  })
+
+  it('账号列表分页 / 关键字 / 角色过滤', async () => {
+    const headers = await adminHeaders()
+
+    const page = await client.request<{ rows: AccountView[]; total: number }>({
+      url: '/accounts',
+      params: { page: 1, pageSize: 1 },
+      headers,
+      expected: 'list',
+    })
+    expect(page.rows).toHaveLength(1)
+    expect(page.total).toBe(3)
+
+    const keyword = await client.request<{ rows: AccountView[]; total: number }>({
+      url: '/accounts',
+      params: { page: 1, pageSize: 10, keyword: 'editor' },
+      headers,
+      expected: 'list',
+    })
+    expect(keyword.rows.map((account) => account.username)).toEqual(['editor'])
+
+    const byRole = await client.request<{ rows: AccountView[]; total: number }>({
+      url: '/accounts',
+      params: { page: 1, pageSize: 10, roleCode: 'admin' },
+      headers,
+      expected: 'list',
+    })
+    expect(byRole.rows.map((account) => account.username)).toEqual(['admin'])
   })
 })

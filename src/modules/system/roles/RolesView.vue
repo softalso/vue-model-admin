@@ -1,20 +1,30 @@
 <template>
   <a-card variant="borderless">
+    <ProSearch
+      class="mb-3"
+      :fields="searchFields"
+      :initial-values="initialSearch"
+      :submitting="loading"
+      @search="onSearch"
+      @reset="onReset"
+    />
+
     <ProTable
       :columns="columns"
       :data-source="roles"
       :loading="loading"
-      :pagination="false"
+      :pagination="pagination"
       row-key="id"
       size="middle"
       :scroll="{ x: 960 }"
       bordered
       show-column-settings
       column-resizable
+      @change="onTableChange"
     >
       <template #toolbar-left>
         <span class="text-ant-text-secondary text-sm">
-          {{ t('system.roles.total', { count: roles.length }) }}
+          {{ t('system.roles.total', { count: total }) }}
         </span>
       </template>
       <template #toolbar>
@@ -42,10 +52,11 @@
               {{ t('system.roles.copy') }}
             </a-button>
             <a-button
+              v-if="canDelete"
               type="link"
               size="small"
               danger
-              :disabled="!canDelete || record.system"
+              :disabled="record.system"
               @click="openDelete(record)"
             >
               {{ t('modelCrud.delete') }}
@@ -91,7 +102,7 @@
 
     <AccountRoleDrawer
       v-model:open="membersOpen"
-      :roles="roles"
+      :role-options="roleOptions"
       :can-edit="canEdit"
       @changed="onAccountChanged"
     />
@@ -102,25 +113,45 @@
 import type { TableColumnsType } from 'antdv-next'
 import { useI18n } from 'vue-i18n'
 
+import type { SearchField } from '@/c/pro-search/types'
+import ProSearch from '@/c/pro-search/ProSearch.vue'
 import ProTable from '@/c/pro-table/ProTable.vue'
 import { useApp } from '@/composables/app'
+import { usePermission } from '@/composables/usePermission'
 import { broadcastPermissionChange, onRbacChanged } from '@/composables/useAuthSync'
 import { useAuthStore } from '@/stores/auth'
 
 import AccountRoleDrawer from './AccountRoleDrawer.vue'
 import RoleEditorModal from './RoleEditorModal.vue'
-import { createRole, deleteRole, fetchRoleMeta, fetchRoles, updateRole } from './api'
-import type { AccountRow, Role, RoleEditorMode, RoleMeta, RolePayload } from './types'
+import {
+  createRole,
+  deleteRole,
+  fetchRoleMeta,
+  fetchRoleOptions,
+  fetchRoles,
+  updateRole,
+} from './api'
+import { assessRoleChange } from './lockout'
+import type { AccountRow, Role, RoleEditorMode, RoleMeta, RoleOption, RolePayload } from './types'
+import { useLockoutConfirm } from './useLockoutConfirm'
 
 defineOptions({ name: 'RolesView' })
 
 const { t } = useI18n()
 const { message } = useApp()
 const auth = useAuthStore()
+const { can, canMenu } = usePermission()
+const { confirm: confirmLockout } = useLockoutConfirm()
 
 const roles = ref<Role[]>([])
+const total = ref(0)
 const meta = ref<RoleMeta | null>(null)
+const roleOptions = ref<RoleOption[]>([])
 const loading = ref(false)
+
+const pageIndex = ref(1)
+const pageSize = ref(20)
+const query = ref<{ keyword?: string; scope?: 'system' | 'custom' }>({})
 
 const editorOpen = ref(false)
 const editorMode = ref<RoleEditorMode>('create')
@@ -134,9 +165,38 @@ const deletingBusy = ref(false)
 
 const membersOpen = ref(false)
 
-const canAdd = computed(() => auth.hasPermission('add', 'system.roles'))
-const canEdit = computed(() => auth.hasPermission('edit', 'system.roles'))
-const canDelete = computed(() => auth.hasPermission('delete', 'system.roles'))
+const canAdd = computed(() => can('add', 'system.roles'))
+const canEdit = computed(() => can('edit', 'system.roles'))
+const canDelete = computed(() => can('delete', 'system.roles'))
+
+const initialSearch = { keyword: '', scope: '' }
+
+const searchFields = computed<SearchField[]>(() => [
+  {
+    field: 'keyword',
+    label: t('system.roles.searchKeyword'),
+    type: 'input',
+    span: 8,
+    placeholder: t('system.roles.searchKeywordPlaceholder'),
+  },
+  {
+    field: 'scope',
+    label: t('system.roles.searchScope'),
+    type: 'select',
+    span: 8,
+    options: [
+      { label: t('system.roles.scopeAll'), value: '' },
+      { label: t('system.roles.systemTag'), value: 'system' },
+      { label: t('system.roles.customTag'), value: 'custom' },
+    ],
+  },
+])
+
+const pagination = computed(() => ({
+  current: pageIndex.value,
+  pageSize: pageSize.value,
+  total: total.value,
+}))
 
 const columns = computed<TableColumnsType>(() => [
   { title: t('system.roles.code'), dataIndex: 'code', key: 'code', width: 150 },
@@ -149,15 +209,22 @@ const columns = computed<TableColumnsType>(() => [
 ])
 
 const transferOptions = computed(() =>
-  roles.value
-    .filter((role) => role.id !== deleting.value?.id)
+  roleOptions.value
+    .filter((role) => role.code !== deleting.value?.code)
     .map((role) => ({ label: `${role.name}（${role.code}）`, value: role.code })),
 )
 
 async function loadRoles(): Promise<void> {
   loading.value = true
   try {
-    roles.value = await fetchRoles()
+    const result = await fetchRoles({
+      page: pageIndex.value,
+      pageSize: pageSize.value,
+      keyword: query.value.keyword,
+      scope: query.value.scope,
+    })
+    roles.value = result.rows
+    total.value = result.total
   } finally {
     loading.value = false
   }
@@ -166,6 +233,34 @@ async function loadRoles(): Promise<void> {
 async function loadMeta(): Promise<void> {
   meta.value = await fetchRoleMeta()
 }
+
+/** 下拉选项独立于分页，供迁移目标与账号改绑使用 */
+async function loadOptions(): Promise<void> {
+  roleOptions.value = await fetchRoleOptions()
+}
+
+/** 搜索：服务端分页，关键字 / 范围由接口处理 */
+async function onSearch(params: Record<string, unknown>): Promise<void> {
+  const keyword = typeof params.keyword === 'string' ? params.keyword.trim() : ''
+  const scope = params.scope === 'system' || params.scope === 'custom' ? params.scope : undefined
+  query.value = { keyword: keyword || undefined, scope }
+  pageIndex.value = 1
+  await loadRoles()
+}
+
+async function onReset(): Promise<void> {
+  query.value = {}
+  pageIndex.value = 1
+  await loadRoles()
+}
+
+async function onTableChange(current: number, size: number): Promise<void> {
+  pageIndex.value = current
+  pageSize.value = size
+  await loadRoles()
+}
+
+/** 防自锁确认文案由 useLockoutConfirm 统一提供 */
 
 /**
  * 角色变更后的统一收尾：
@@ -177,8 +272,8 @@ async function reloadAfterMutation(refreshSession: boolean): Promise<void> {
   // 角色 / 绑定变更对其他标签页同样生效，先广播再本地收尾
   broadcastPermissionChange()
   if (refreshSession) await auth.refreshUser()
-  if (auth.hasMenu('system.roles')) {
-    await loadRoles().catch(() => undefined)
+  if (canMenu('system.roles')) {
+    await Promise.all([loadRoles().catch(() => undefined), loadOptions().catch(() => undefined)])
   }
 }
 
@@ -188,10 +283,12 @@ let stopRbacSync: (() => void) | null = null
 onMounted(() => {
   void loadRoles()
   void loadMeta()
+  void loadOptions()
   stopRbacSync = onRbacChanged(() => {
-    if (!auth.hasMenu('system.roles')) return
+    if (!canMenu('system.roles')) return
     void loadRoles().catch(() => undefined)
     void loadMeta().catch(() => undefined)
+    void loadOptions().catch(() => undefined)
   })
 })
 
@@ -219,6 +316,12 @@ function openCopy(target: unknown): void {
 }
 
 async function onSubmit(payload: RolePayload): Promise<void> {
+  // 编辑自身角色：先判断是否会把自己锁在角色管理之外
+  const current = editorRole.value
+  if (editorMode.value === 'edit' && current && current.code === auth.user?.role) {
+    if (!(await confirmLockout(assessRoleChange(current, payload)))) return
+  }
+
   submitting.value = true
   try {
     let saved: Role
@@ -254,6 +357,13 @@ async function confirmDelete(): Promise<void> {
     message.error(t('system.roles.transferRequired'))
     return
   }
+  // 删除自身角色时，迁移目标同样会决定自己是否还能管理角色
+  if (role.code === auth.user?.role) {
+    const target = roleOptions.value.find((option) => option.code === transferTo.value)
+    const assessment = assessRoleChange(role, target ?? { menus: [], permissions: [] })
+    if (!(await confirmLockout(assessment))) return
+  }
+
   deletingBusy.value = true
   // 删除的可能正是当前账号所属角色（迁移后删除），会话需要跟着换绑
   const affectsCurrentUser = auth.user?.role === role.code
